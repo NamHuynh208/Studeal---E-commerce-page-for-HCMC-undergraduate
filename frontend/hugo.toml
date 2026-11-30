@@ -30,15 +30,15 @@ timeZone = "Asia/Ho_Chi_Minh"
 [menu]
   [[menu.main]]
     name = "Trang chủ"
-    url = "/"
+    pageRef = "/"
     weight = 1
   [[menu.main]]
-    name = "Cách hoạt động"
-    url = "/#cach-hoat-dong"
+    name = "Chợ"
+    pageRef = "/cho"
     weight = 2
   [[menu.main]]
-    name = "Tuyến giao hàng"
-    url = "/about/#routine"
+    name = "Cách hoạt động"
+    pageRef = "/cach-hoat-dong"
     weight = 3
   [[menu.main]]
     name = "Giới thiệu"

@@ -12,7 +12,7 @@
   const FALLBACK_IMG = 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80';
   const FALLBACK_ATTR = FALLBACK_IMG.replace(/&/g, '&amp;');
 
-  const CATEGORY_OPTIONS = ['Giáo trình', 'Điện tử', 'Đồ trọ', 'Dụng cụ học tập'];
+  const CATEGORY_OPTIONS = ['Giáo trình', 'Sách tham khảo', 'Điện tử', 'Đồ trọ', 'Dụng cụ học tập', 'Thời trang', 'Xe & Thể thao'];
   const CONDITION_OPTIONS = ['Mới 99%', 'Khá 90%', 'Cũ dùng tốt'];
   const DELIVERY_LABELS = {
     MEETUP: 'Gặp trực tiếp',
@@ -344,7 +344,7 @@
     if (!state.products.length) grid.innerHTML = skeletonCards();
     else grid.style.opacity = '.55';
 
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ limit: '200' });
     if (state.category) params.set('category', state.category);
     if (state.q) params.set('q', state.q);
 
@@ -425,6 +425,10 @@
           <label for="authPassword">Mật khẩu</label>
           <input class="input" id="authPassword" name="password" type="password" placeholder="Tối thiểu 6 ký tự" minlength="6" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required />
         </div>
+        ${isLogin ? '' : `<label class="check-row">
+          <input type="checkbox" name="accept_terms" required />
+          <span>Tôi đã đọc và đồng ý <a href="/quy-che/" target="_blank" rel="noopener">Quy chế hoạt động</a> và <a href="/chinh-sach-du-lieu/" target="_blank" rel="noopener">Chính sách bảo vệ dữ liệu cá nhân</a>.</span>
+        </label>`}
         <button type="submit" class="btn btn-primary btn-block">${isLogin ? 'Gửi mã OTP đăng nhập' : 'Tạo tài khoản & nhận OTP'}</button>
       </form>
 
@@ -503,10 +507,11 @@
     const password = form.elements.password.value;
     if (name.length < 2) return showFormError(form, 'Họ tên phải có ít nhất 2 ký tự.');
     if (!email) return showFormError(form, 'Vui lòng nhập email.');
+    if (!form.elements.accept_terms.checked) return showFormError(form, 'Bạn cần đồng ý Quy chế hoạt động và Chính sách bảo vệ dữ liệu cá nhân.');
 
     setLoading(button, true, 'Đang tạo tài khoản...');
     try {
-      const data = await api('/api/auth/register', { method: 'POST', body: { name, email, password }, token: false });
+      const data = await api('/api/auth/register', { method: 'POST', body: { name, email, password, accept_terms: true }, token: false });
       toast(data.message || 'Đăng ký thành công.', 'success');
       showOtpStep(data, 'auth');
     } catch (error) {
@@ -753,6 +758,15 @@
           </label>
         </div>
 
+        ${state.user && state.user.seller_terms_accepted ? '' : `<div class="field full">
+          <label class="check-row">
+            <input type="checkbox" name="accept_seller_terms" required />
+            <span>Cam kết của người bán (lần đầu đăng bán)
+              <small>Món hàng thuộc quyền sở hữu hợp pháp của tôi, đúng mô tả và ảnh, không thuộc danh mục hàng cấm, và tôi tuân thủ <a href="/quy-che/" target="_blank" rel="noopener">Quy chế hoạt động</a>.</small>
+            </span>
+          </label>
+        </div>`}
+
         <div class="field full">
           <button type="submit" class="btn btn-primary btn-block">Đăng bán ngay</button>
           <p class="form-note">Bằng việc đăng bán, bạn đồng ý giao dịch qua escrow Studeal. Phí sàn 2% chỉ trừ khi giao dịch thành công.</p>
@@ -772,9 +786,14 @@
     if (imageFile && imageFile.size > 0) formData.set('image', imageFile);
     else formData.delete('image');
 
+    const sellerTerms = form.elements.accept_seller_terms;
+    if (sellerTerms && !sellerTerms.checked) return showFormError(form, 'Bạn cần đồng ý cam kết của người bán trước khi đăng tin.');
+    if (sellerTerms) formData.set('accept_seller_terms', '1');
+
     setLoading(button, true, 'Đang đăng tin...');
     try {
       const data = await api('/api/products', { method: 'POST', form: formData });
+      if (state.user) state.user.seller_terms_accepted = true;
       closeModal();
       toast(data.message || 'Đăng bán thành công!', 'success');
       state.category = '';
@@ -1369,9 +1388,26 @@
           ${product.pending_offers > 0
             ? `<button type="button" class="btn btn-outline" data-action="dashboard-tab" data-tab="received">Xem offer</button>`
             : ''}
+          ${product.status === 'AVAILABLE'
+            ? `<button type="button" class="btn btn-outline" style="color:var(--danger);" data-action="delete-product" data-id="${product.id}">Xoá tin</button>`
+            : ''}
         </div>
       </div>
     `;
+  }
+
+  async function deleteProduct(productId, button) {
+    const item = state.dashboard && state.dashboard.listings.find((p) => Number(p.id) === Number(productId));
+    if (!window.confirm(`Xoá tin "${item ? item.title : 'này'}"?\n\nTin sẽ biến mất khỏi chợ, các lời trả giá đang chờ bị từ chối. Không khôi phục được.`)) return;
+    setLoading(button, true, 'Đang xoá...');
+    try {
+      const data = await api(`/api/products/${productId}`, { method: 'DELETE' });
+      toast(data.message || 'Đã xoá tin.', 'success');
+      await Promise.all([openDashboard('listings'), loadProducts()]);
+    } catch (error) {
+      setLoading(button, false);
+      toast(error.message, 'error');
+    }
   }
 
   async function respondOffer(offerId, status, button) {
@@ -1527,6 +1563,9 @@
         checkoutOffer(Number(target.dataset.id));
         break;
 
+      case 'delete-product':
+        deleteProduct(target.dataset.id, target);
+        break;
       case 'dashboard-tab':
         if (state.dashboard) {
           state.dashboard.tab = target.dataset.tab || 'buying';

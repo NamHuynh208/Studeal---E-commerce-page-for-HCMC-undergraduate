@@ -1,4 +1,6 @@
 {{ define "main" }}
+<!-- Link cũ của chợ (/#sp-12, /#dang-ban, /#dang-nhap, /#tai-khoan, /#san-pham) chuyển sang trang /cho/ -->
+<script>(function () { function go() { if (/^#(sp-\d+|dang-ban|dang-nhap|tai-khoan|san-pham)$/.test(location.hash)) location.replace('{{ "/cho/" | relURL }}' + location.hash); } go(); window.addEventListener('hashchange', go); })();</script>
 
 <!-- ================= HERO ================= -->
 <section class="relative overflow-hidden">
@@ -16,10 +18,10 @@
     </p>
 
     <div class="mt-8 flex flex-wrap items-center justify-center gap-x-7 gap-y-4">
-      <a href="#san-pham" class="inline-flex h-12 items-center rounded-full bg-sky-600 px-7 text-[17px] font-medium text-white transition hover:bg-sky-700 active:scale-[0.98]">
+      <a href="{{ "/cho/" | relURL }}" class="inline-flex h-12 items-center rounded-full bg-sky-600 px-7 text-[17px] font-medium text-white transition hover:bg-sky-700 active:scale-[0.98]">
         Khám phá chợ
       </a>
-      <a href="#cach-hoat-dong" class="link-arrow text-[17px]">Xem cách hoạt động</a>
+      <a href="{{ "/cach-hoat-dong/" | relURL }}" class="link-arrow text-[17px]">Xem cách hoạt động</a>
     </div>
 
     <!-- Video giới thiệu: tự phát (tắt tiếng) khi vào khung nhìn, có nút tạm dừng -->
@@ -82,7 +84,7 @@
       <article class="flex min-w-0 flex-col justify-between rounded-[28px] bg-slate-100 p-7 sm:p-10 lg:col-span-2" data-reveal>
         <div class="min-w-0 rounded-2xl bg-white p-4 shadow-sm">
           <p class="text-[13px] text-slate-400">Mail sinh viên</p>
-          <p class="mt-1 truncate text-[15px] font-semibold text-ink">ten.ban@student.hcmus<span class="text-sky-600">.edu.vn</span></p>
+          <p class="mt-1 break-all text-[15px] font-semibold text-ink">ten.ban@student.hcmus<span class="text-sky-600">.edu.vn</span></p>
           <p class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[13px] font-semibold text-emerald-700"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> SV ĐH KHTN</p>
         </div>
         <div class="mt-7">
@@ -115,7 +117,7 @@
             <span class="rounded-full bg-slate-100 px-3 py-1.5 text-slate-500">Từ chối</span>
           </div>
         </div>
-        <h3 class="mt-7 text-2xl font-bold tracking-tight text-ink">Trả giá, không cần chat.</h3>
+        <h3 class="mt-7 text-2xl font-bold tracking-tight text-ink">Trả giá bằng một con số.</h3>
         <p class="mt-2 text-[15px] leading-relaxed text-slate-500">Bạn gửi một mức giá. Người bán chỉ cần bấm Chấp nhận hoặc Từ chối.</p>
       </article>
 
@@ -152,247 +154,26 @@
   </div>
 </section>
 
-<!-- ================= LIVE MARKETPLACE ================= -->
-<section id="san-pham" class="bg-slate-100 py-16 sm:py-24" aria-labelledby="marketHeading">
+<!-- ================= LỐI VÀO CHỢ (chợ nằm ở trang /cho/) ================= -->
+<section id="san-pham" class="pb-20 sm:pb-28">
   <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-    <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+    <div class="flex flex-col gap-8 rounded-[32px] bg-slate-100 p-7 sm:p-12 lg:flex-row lg:items-center lg:justify-between" data-reveal>
       <div class="max-w-2xl">
-        <h2 id="marketHeading" class="text-4xl font-bold tracking-tighter text-ink sm:text-5xl">
-          Hôm nay trên kệ có gì?
-        </h2>
+        <h2 class="text-4xl font-bold tracking-tighter text-ink sm:text-5xl">Hôm nay trên kệ có gì?</h2>
         <p class="mt-4 text-lg leading-relaxed text-slate-500">
-          Giáo trình, đồ điện tử, đồ trọ và dụng cụ học tập. Trả giá bằng một con số, Studeal giữ tiền đến khi bạn nhận hàng.
+          Giáo trình, đồ điện tử, đồ trọ và dụng cụ học tập từ sinh viên các trường ở TP.HCM. Lọc theo danh mục, trả giá bằng một con số, nhắn người bán ngay trên Studeal.
         </p>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2" aria-label="Tài khoản và giỏ hàng">
-        <button id="marketSavedButton" type="button" data-market-action="toggle-saved" aria-pressed="false"
-                class="relative inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-slate-700 shadow-sm transition hover:text-ink aria-pressed:bg-ink aria-pressed:text-page"
-                title="Chỉ xem tin đã lưu" aria-label="Chỉ xem tin đã lưu">
-          <i class="fa-solid fa-heart text-sm text-[#ff375f]" aria-hidden="true"></i>
-          <span class="hidden sm:inline">Đã lưu</span>
-          <span id="marketSavedCount" class="text-slate-400">0</span>
-        </button>
-
-        <button id="marketOffersButton" type="button" data-market-action="open-offers"
-                class="relative inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-slate-700 shadow-sm transition hover:text-ink"
-                title="Quản lý trả giá" aria-label="Quản lý trả giá">
-          <i class="fa-solid fa-handshake-angle text-sm" aria-hidden="true"></i>
-          <span class="hidden sm:inline">Trả giá</span>
-          <span id="marketOffersCount" class="hidden h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-bold leading-none text-amber-950">0</span>
-        </button>
-
-        <button id="marketCartButton" type="button" data-market-action="open-cart"
-                class="relative inline-flex h-11 items-center justify-center gap-2 rounded-full bg-sky-600 px-4 text-[13px] font-semibold text-white transition hover:bg-sky-700"
-                title="Mở giỏ hàng" aria-label="Mở giỏ hàng">
-          <i class="fa-solid fa-bag-shopping text-sm" aria-hidden="true"></i>
-          <span class="hidden sm:inline">Giỏ hàng</span>
-          <span id="marketCartCount" class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-bold">0</span>
-        </button>
-
-        <div id="marketAuthArea" class="flex items-center"></div>
-      </div>
-    </div>
-
-    <!-- Tìm kiếm + bộ lọc -->
-    <div class="mt-9">
-      <form id="marketSearchForm" role="search" class="relative">
-        <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
-        <label for="marketSearchInput" class="sr-only">Tìm sản phẩm</label>
-        <input id="marketSearchInput" type="search" name="q" autocomplete="off" enterkeyhint="search"
-               placeholder="Tìm giáo trình, laptop, đồ trọ…"
-               class="h-14 w-full rounded-full border-0 bg-white pl-12 pr-14 text-[17px] text-ink shadow-sm outline-none ring-1 ring-slate-200 transition placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500">
-        <button id="marketSearchClear" type="button" data-market-action="clear-search"
-                class="absolute right-3 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-ink"
-                aria-label="Xóa từ khóa tìm kiếm">
-          <i class="fa-solid fa-circle-xmark" aria-hidden="true"></i>
-        </button>
-      </form>
-
-      <div id="marketCategoryChips" class="no-scrollbar fade-x -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 sm:[mask-image:none]" role="group" aria-label="Lọc theo danh mục">
-        <button type="button" data-filter-category="" class="filter-chip is-active">Tất cả</button>
-        <button type="button" data-filter-category="Giáo trình" class="filter-chip"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Giáo trình</button>
-        <button type="button" data-filter-category="Điện tử" class="filter-chip"><i class="fa-solid fa-laptop" aria-hidden="true"></i> Điện tử</button>
-        <button type="button" data-filter-category="Đồ trọ" class="filter-chip"><i class="fa-solid fa-couch" aria-hidden="true"></i> Đồ trọ</button>
-        <button type="button" data-filter-category="Dụng cụ học tập" class="filter-chip"><i class="fa-solid fa-pencil-ruler" aria-hidden="true"></i> Dụng cụ học tập</button>
-      </div>
-
-      <div class="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div id="marketDeliveryChips" class="no-scrollbar fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 sm:[mask-image:none]" role="group" aria-label="Lọc theo phương thức giao dịch">
-          <button type="button" data-filter-delivery="" class="filter-chip is-active">Mọi cách giao</button>
-          <button type="button" data-filter-delivery="MEETUP" class="filter-chip"><i class="fa-solid fa-handshake" aria-hidden="true"></i> Gặp mặt</button>
-          <button type="button" data-filter-delivery="SHIP_3RD" class="filter-chip"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Ship bên thứ 3</button>
-          <button type="button" data-filter-delivery="KHTN_ROUTINE" class="filter-chip"><i class="fa-solid fa-route" aria-hidden="true"></i> Tuyến KHTN</button>
-        </div>
-
-        <div class="flex shrink-0 items-center gap-2">
-          <label for="marketPrice" class="sr-only">Khoảng giá</label>
-          <select id="marketPrice" class="h-[38px] min-w-0 flex-1 rounded-full border-0 bg-white py-0 pl-4 pr-9 text-[13px] font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 focus:ring-2 focus:ring-sky-500 lg:flex-none">
-            <option value="">Mọi mức giá</option>
-            <option value="0-100000">Dưới 100.000đ</option>
-            <option value="100000-500000">100.000đ – 500.000đ</option>
-            <option value="500000-2000000">500.000đ – 2 triệu</option>
-            <option value="2000000-">Trên 2 triệu</option>
-          </select>
-          <label for="marketSort" class="sr-only">Sắp xếp</label>
-          <select id="marketSort" class="h-[38px] min-w-0 flex-1 rounded-full border-0 bg-white py-0 pl-4 pr-9 text-[13px] font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 focus:ring-2 focus:ring-sky-500 lg:flex-none">
-            <option value="new">Mới nhất</option>
-            <option value="price-asc">Giá thấp đến cao</option>
-            <option value="price-desc">Giá cao đến thấp</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p id="marketResultCount" class="text-[13px] text-slate-500">Đang tải danh sách sản phẩm…</p>
-        <button id="marketResetFilters" type="button" data-market-action="reset-filters" class="hidden items-center gap-1.5 rounded-full text-[13px] font-medium text-sky-700 transition hover:underline">
-          Xóa bộ lọc
-        </button>
-      </div>
-    </div>
-
-    <!-- Tin tài trợ (VIP) -->
-    <div id="marketVipSection" class="mt-10">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="text-2xl font-bold tracking-tight text-ink">Tin nổi bật</h3>
-        <p class="text-[13px] text-slate-400">Tin tài trợ, được dán nhãn “Quảng cáo”.</p>
-      </div>
-      <div id="marketVipGrid" class="mt-5 grid gap-5 lg:grid-cols-2" aria-live="polite">
-        <div class="h-64 animate-pulse rounded-[28px] bg-white"></div>
-        <div class="hidden h-64 animate-pulse rounded-[28px] bg-white lg:block"></div>
-      </div>
-    </div>
-
-    <!-- Tin thường -->
-    <div class="mt-12 flex flex-wrap items-baseline justify-between gap-2">
-      <h3 class="text-2xl font-bold tracking-tight text-ink">Tin đăng mới nhất</h3>
-      <p class="text-[13px] text-slate-400">Chỉ hiện món còn hàng, tự cập nhật khi có người mua.</p>
-    </div>
-
-    <div id="marketSkeleton" class="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
-      {{ range seq 4 }}
-      <div{{ if gt . 2 }} class="hidden lg:block"{{ end }}>
-        <div class="aspect-square animate-pulse rounded-3xl bg-white"></div>
-        <div class="mt-3 h-4 w-4/5 animate-pulse rounded-full bg-slate-200"></div>
-        <div class="mt-2 h-3 w-1/2 animate-pulse rounded-full bg-slate-200"></div>
-      </div>
-      {{ end }}
-    </div>
-
-    <div id="marketGrid" class="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4" hidden></div>
-
-    <div id="marketEmpty" class="mt-5 hidden rounded-[28px] bg-white px-6 py-16 text-center" role="status">
-      <h3 class="text-xl font-bold tracking-tight text-ink">Chưa có tin phù hợp</h3>
-      <p class="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-slate-500">Thử từ khóa khác hoặc bỏ bớt bộ lọc.</p>
-      <button type="button" data-market-action="reset-filters" class="mt-6 inline-flex h-11 items-center rounded-full bg-sky-600 px-6 text-[15px] font-medium text-white transition hover:bg-sky-700">
-        Xem tất cả tin
-      </button>
-    </div>
-
-    <div id="marketError" class="mt-5 hidden rounded-[28px] bg-white px-6 py-14 text-center" role="alert">
-      <h3 class="text-xl font-bold tracking-tight text-ink">Chưa tải được danh sách</h3>
-      <p id="marketErrorText" class="mx-auto mt-2 max-w-md text-[15px] text-rose-600">Kiểm tra kết nối rồi thử lại.</p>
-      <button type="button" data-market-action="retry-products" class="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[15px] font-medium text-page transition hover:opacity-85">
-        Thử lại
-      </button>
-    </div>
-
-    <!-- Vừa xem gần đây (lưu trên thiết bị) -->
-    <div id="marketRecentSection" class="mt-14" hidden>
-      <h3 class="text-2xl font-bold tracking-tight text-ink">Bạn vừa xem</h3>
-      <div id="marketRecentRow" class="no-scrollbar -mx-4 mt-5 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0"></div>
-    </div>
-
-    <p id="marketAriaStatus" class="sr-only" aria-live="polite"></p>
-
-    <p class="mt-12 text-[13px] leading-relaxed text-slate-500">
-      Studeal giữ tiền đến khi người mua xác nhận đã nhận hàng. Không ai nhìn thấy email, số điện thoại hay Zalo của bạn.
-      <a href="{{ "/about/#escrow" | relURL }}" class="link-arrow">Cách Studeal bảo vệ bạn</a>
-    </p>
-
-    <noscript>
-      <p class="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
-        Cần bật JavaScript để tải sản phẩm, trả giá và thanh toán escrow.
-      </p>
-    </noscript>
-  </div>
-</section>
-
-<!-- ================= CÁCH HOẠT ĐỘNG ================= -->
-<section id="cach-hoat-dong" class="bg-slate-100 py-20 sm:py-28">
-  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-    <div class="flex flex-col items-start justify-between gap-5 lg:flex-row lg:items-end" data-reveal>
-      <h2 class="text-4xl font-bold tracking-tighter text-ink sm:text-6xl">Bốn bước.<br><span class="text-slate-400">Không lo lừa đảo.</span></h2>
-      <a href="{{ "/#san-pham" | relURL }}" class="link-arrow text-[17px]">Trải nghiệm ngay</a>
-    </div>
-
-    <ol class="mt-12 grid gap-x-8 gap-y-10 border-t border-slate-300 pt-10 sm:grid-cols-2 lg:grid-cols-4">
-      {{ $steps := slice
-        (dict "title" "Tạo tài khoản" "desc" "Đăng ký bằng email và mã OTP 6 số. Dùng mail sinh viên để có huy hiệu trường và được đăng bán.")
-        (dict "title" "Chọn món hoặc đăng bán" "desc" "Tìm giáo trình, máy tính, đồ trọ. Đăng tin kèm ảnh thật trong 60 giây.")
-        (dict "title" "Thanh toán qua Studeal" "desc" "Studeal giữ tiền hộ bạn. Người bán chưa nhận được tiền khi hàng chưa đến tay bạn.")
-        (dict "title" "Nhận hàng và xác nhận" "desc" "Kiểm tra hàng, bấm “Đã nhận”. Người bán nhận 98%, Studeal giữ 2% phí.")
-      }}
-      {{ range $i, $s := $steps }}
-        <li data-reveal style="transition-delay: {{ mul $i 90 }}ms">
-          <span class="text-6xl font-bold tracking-tighter text-sky-600" aria-hidden="true">{{ add $i 1 }}</span>
-          <h3 class="mt-4 text-xl font-bold tracking-tight text-ink">{{ $s.title }}</h3>
-          <p class="mt-2 text-[15px] leading-relaxed text-slate-500">{{ $s.desc }}</p>
-        </li>
-      {{ end }}
-    </ol>
-  </div>
-</section>
-
-<!-- ================= ESCROW: ví dụ một đơn ================= -->
-<section class="py-20 sm:py-28">
-  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-    <div class="on-dark overflow-hidden rounded-[32px] bg-[#0b1f33] px-6 py-12 sm:px-12 lg:px-16 lg:py-20" data-reveal>
-      <div class="grid items-center gap-12 lg:grid-cols-2">
-        <div>
-          <h2 class="text-4xl font-bold tracking-tighter text-white sm:text-6xl">
-            {{ site.Params.platformFee }}% phí.<br>
-            <span class="text-[#6cc4ff]">100% an tâm.</span>
-          </h2>
-          <p class="mt-5 max-w-lg text-[17px] leading-relaxed text-slate-300">
-            Tiền của bạn không đi thẳng cho người bán. Studeal giữ tiền, theo dõi trạng thái đơn và chỉ chi trả khi bạn xác nhận đã nhận hàng đúng mô tả.
-          </p>
-          <ul class="mt-7 space-y-3 text-[15px] text-slate-200">
-            {{ range slice "Hoàn tiền nếu hàng không đúng mô tả" "Người bán nhận 98% sau khi giao thành công" "Không lộ email, số điện thoại hay Zalo" "Hỗ trợ tranh chấp trong 24 giờ" }}
-              <li class="flex items-start gap-3"><i class="fa-solid fa-check mt-1 text-emerald-400" aria-hidden="true"></i>{{ . }}</li>
-            {{ end }}
-          </ul>
-          <a href="{{ "/about/#escrow" | relURL }}" class="mt-9 inline-flex h-12 items-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0b1f33] transition hover:bg-slate-100">
-            Xem cách Studeal giữ tiền
-          </a>
-        </div>
-
-        <div class="rounded-3xl bg-white/[0.07] p-6 ring-1 ring-white/10 sm:p-8">
-          <div class="flex items-center justify-between text-[13px]">
-            <span class="font-semibold text-slate-200">Ví dụ một đơn hàng</span>
-            <span class="rounded-full bg-white/10 px-3 py-1 font-semibold text-slate-200">STUDEAL50</span>
-          </div>
-          <dl class="mt-6 space-y-4 text-[15px]">
-            <div class="flex items-center justify-between"><dt class="text-slate-300">Giá trị đơn hàng</dt><dd class="font-semibold text-white">200.000đ</dd></div>
-            <div class="flex items-center justify-between"><dt class="text-slate-300">Voucher giảm 20%</dt><dd class="font-semibold text-emerald-300">− 40.000đ</dd></div>
-            <div class="flex items-center justify-between border-t border-white/10 pt-4"><dt class="text-slate-300">Người mua thanh toán</dt><dd class="text-2xl font-bold tracking-tight text-white">160.000đ</dd></div>
-          </dl>
-          <div class="mt-7 flex h-3 w-full overflow-hidden rounded-full bg-white/10" role="img" aria-label="Người bán nhận 98%, phí 2%">
-            <div class="h-full rounded-none bg-emerald-400" style="width: 98%"></div>
-            <div class="h-full rounded-none bg-amber-400" style="width: 2%"></div>
-          </div>
-          <div class="mt-3 flex items-center justify-between text-[13px] font-medium">
-            <span class="text-emerald-300">Người bán nhận 156.800đ</span>
-            <span class="text-amber-300">Phí 3.200đ</span>
-          </div>
-          <p class="mt-6 rounded-2xl bg-emerald-400/10 p-4 text-[13px] leading-relaxed text-emerald-100">
-            Phí chỉ thu khi giao dịch thành công. Đơn bị hủy hoặc hoàn tiền: <strong class="font-semibold text-white">0đ phí</strong>.
-          </p>
-        </div>
+      <div class="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-4">
+        <a href="{{ "/cho/" | relURL }}" class="inline-flex h-12 items-center gap-2 rounded-full bg-sky-600 px-7 text-[17px] font-medium text-white transition hover:bg-sky-700 active:scale-[0.98]">
+          Vào chợ <i class="fa-solid fa-arrow-right text-sm" aria-hidden="true"></i>
+        </a>
+        <a href="{{ "/cho/#dang-ban" | relURL }}" class="link-arrow text-[17px]">Đăng bán món đồ</a>
       </div>
     </div>
   </div>
 </section>
+
 
 <!-- ================= TUYẾN XANH ================= -->
 <section id="tuyen-xanh" class="bg-slate-100 py-20 sm:py-28">
@@ -421,7 +202,7 @@
         </ul>
 
         <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <a href="{{ "/about/#routine" | relURL }}" class="inline-flex h-12 items-center rounded-full bg-emerald-600 px-6 text-[15px] font-semibold text-white transition hover:bg-emerald-700">
+          <a href="{{ "/cach-hoat-dong/#routine" | relURL }}" class="inline-flex h-12 items-center rounded-full bg-emerald-600 px-6 text-[15px] font-semibold text-white transition hover:bg-emerald-700">
             Xem lịch chi tiết và bản đồ
           </a>
           <span class="text-[13px] text-slate-500">Tối đa 15 kg mỗi chuyến · {{ site.Params.routine.distance }}, {{ site.Params.routine.duration }}</span>
@@ -470,7 +251,7 @@
         Đăng bán món đồ đầu tiên hoặc săn giáo trình giá tốt ngay hôm nay. Chỉ mất 30 giây để xác thực email trường.
       </p>
       <div class="mt-9 flex flex-wrap items-center justify-center gap-x-7 gap-y-4">
-        <a href="{{ "/#san-pham" | relURL }}" class="inline-flex h-12 items-center rounded-full bg-white px-7 text-[17px] font-medium text-sky-700 transition hover:bg-slate-100 active:scale-[0.98]">
+        <a href="{{ "/cho/" | relURL }}" class="inline-flex h-12 items-center rounded-full bg-white px-7 text-[17px] font-medium text-sky-700 transition hover:bg-slate-100 active:scale-[0.98]">
           Vào chợ ngay
         </a>
         <a href="{{ "/about/" | relURL }}" class="link-arrow text-[17px] !text-white">Tìm hiểu về Studeal</a>
@@ -479,50 +260,4 @@
   </div>
 </section>
 
-<!-- ================= HỘP THOẠI ================= -->
-<div id="marketModal" class="fixed inset-0 z-[110] hidden" aria-hidden="true">
-  <div class="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" data-market-close-modal></div>
-  <div class="relative flex h-full items-end justify-center sm:items-center sm:p-6">
-    <div id="marketModalPanel" class="relative w-full max-w-lg" role="dialog" aria-modal="true" aria-label="Hộp thoại Studeal">
-      <div class="relative overflow-hidden rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px]">
-        <button type="button" data-market-close-modal aria-label="Đóng hộp thoại"
-                class="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 backdrop-blur transition hover:bg-slate-300 hover:text-ink">
-          <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
-        </button>
-        <div id="marketModalContent" class="max-h-[92svh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-[min(88vh,900px)] sm:p-7"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ================= GIỎ HÀNG ================= -->
-<div id="marketCartRoot" class="fixed inset-0 z-[100] hidden" aria-hidden="true">
-  <div id="marketCartBackdrop" class="absolute inset-0 bg-slate-950/50 opacity-0 backdrop-blur-sm transition-opacity duration-300" data-market-close-cart></div>
-  <aside id="marketCartPanel" tabindex="-1" class="absolute right-0 top-0 flex h-full w-full max-w-xl translate-x-full flex-col rounded-none bg-slate-50 shadow-2xl outline-none transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:rounded-l-[28px]" role="dialog" aria-modal="true" aria-label="Giỏ hàng escrow">
-    <div id="marketCartContent" class="flex h-full min-h-0 flex-col"></div>
-  </aside>
-</div>
-
-<!-- ================= THÔNG BÁO ================= -->
-<div id="marketToastStack" class="pointer-events-none fixed bottom-4 left-1/2 z-[130] flex w-[min(92vw,400px)] -translate-x-1/2 flex-col gap-2" aria-live="polite" aria-atomic="false"></div>
-
-<!-- ================= CÔNG CỤ DEMO THUYẾT TRÌNH (thu gọn mặc định) ================= -->
-<aside id="marketDemoToolbar" class="glass fixed bottom-4 left-4 z-[80] max-w-[calc(100vw-2rem)] rounded-3xl border border-slate-200 p-1.5 shadow-lg" aria-label="Công cụ demo thuyết trình">
-  <button type="button" data-market-action="toggle-demo-toolbar" class="flex h-9 w-full items-center justify-between gap-3 rounded-full px-3 text-left">
-    <span class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><i class="fa-solid fa-person-chalkboard text-sky-600" aria-hidden="true"></i>Demo</span>
-    <i id="marketDemoChevron" class="fa-solid fa-chevron-up rotate-180 text-xs text-slate-400 transition-transform" aria-hidden="true"></i>
-  </button>
-  <div id="marketDemoActions" class="mt-1 hidden gap-1 p-1">
-    <button type="button" data-market-action="demo-switch" data-email="nguyenvana@gmail.com" class="flex h-10 w-full items-center gap-2 rounded-full bg-sky-50 px-4 text-xs font-semibold text-sky-800 transition hover:bg-sky-100"><i class="fa-solid fa-bag-shopping w-4 text-center" aria-hidden="true"></i>Nguyễn Văn A · Người mua</button>
-    <button type="button" data-market-action="demo-switch" data-email="xxxxxxxxxx@student.hcmus.edu.vn" class="mt-1 flex h-10 w-full items-center gap-2 rounded-full bg-emerald-50 px-4 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"><i class="fa-solid fa-graduation-cap w-4 text-center" aria-hidden="true"></i>Trần Thị B · Người bán KHTN</button>
-    <button type="button" data-market-action="demo-switch" data-email="xxxxxxxx@gm.uit.edu.vn" class="mt-1 flex h-10 w-full items-center gap-2 rounded-full bg-indigo-50 px-4 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-100"><i class="fa-solid fa-graduation-cap w-4 text-center" aria-hidden="true"></i>Lê Văn C · Người bán UIT</button>
-    <button type="button" data-market-action="demo-reset" class="mt-1 flex h-10 w-full items-center gap-2 rounded-full bg-rose-50 px-4 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"><i class="fa-solid fa-rotate-left w-4 text-center" aria-hidden="true"></i>Reset dữ liệu mẫu</button>
-    <p class="px-3 pb-1 pt-2 text-xs leading-relaxed text-slate-400">Tài khoản demo: mật khẩu 123456, OTP được hiển thị.</p>
-  </div>
-</aside>
-
-{{ end }}
-
-{{ define "scripts" }}
-<script src="{{ "js/studeal-market.js" | relURL }}?v=3011" defer></script>
 {{ end }}

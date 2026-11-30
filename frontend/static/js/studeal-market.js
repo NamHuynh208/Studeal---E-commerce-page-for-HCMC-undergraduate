@@ -9,6 +9,7 @@
   const API_BASE = '';
   const TOKEN_KEY = 'studeal_token';
   const HEADER_USER_KEY = 'studeal_user';
+  const PAGE_SIZE = 24; // số tin mỗi lần hiện ở lưới chợ
   const SAVED_KEY = 'studeal_saved';   // tin đã lưu (chỉ trên thiết bị này)
   const RECENT_KEY = 'studeal_recent'; // tin vừa xem
   const RECENT_MAX = 8;
@@ -86,6 +87,11 @@
     cart: null,
     cartOpen: false,
     offersTab: 'received',
+    conversations: [],
+    myProducts: [],
+    conversationsLoaded: false,
+    unreadMessages: 0,
+    thread: null,
     afterAuth: null,
     authFlow: null,
     authTab: 'login',
@@ -344,7 +350,7 @@
 
   function statusPill(status) {
     const meta = STATUS_META[status] || { label: status || 'Không rõ', cls: 'bg-slate-100 text-slate-600 ring-slate-200' };
-    return `<span class="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-extrabold ring-1 ${meta.cls}">${esc(meta.label)}</span>`;
+    return `<span class="inline-flex items-center gap-1 px-2 py-1 text-xs font-extrabold ring-1 ${meta.cls}">${esc(meta.label)}</span>`;
   }
 
   function categoryMeta(category) {
@@ -353,6 +359,9 @@
       'Điện tử': { icon: 'fa-laptop', cls: 'bg-indigo-50 text-indigo-700 ring-indigo-100' },
       'Đồ trọ': { icon: 'fa-couch', cls: 'bg-amber-50 text-amber-700 ring-amber-100' },
       'Dụng cụ học tập': { icon: 'fa-pencil-ruler', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-100' },
+      'Sách tham khảo': { icon: 'fa-book', cls: 'bg-violet-50 text-violet-700 ring-violet-100' },
+      'Thời trang': { icon: 'fa-shirt', cls: 'bg-rose-50 text-rose-700 ring-rose-100' },
+      'Xe & Thể thao': { icon: 'fa-bicycle', cls: 'bg-cyan-50 text-cyan-700 ring-cyan-100' },
     };
     return map[category] || { icon: 'fa-tag', cls: 'bg-slate-50 text-slate-600 ring-slate-100' };
   }
@@ -384,7 +393,7 @@
     const badge = product.seller_badge || (product.seller && product.seller.university) || '';
     return `<p class="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-slate-500">
       <span class="truncate">${esc(product.condition_text || '')}${badge ? ` · ${esc(badge)}` : ''}</span>
-      ${badge ? '<i class="fa-solid fa-circle-check shrink-0 text-[11px] text-emerald-500" title="Đã xác thực email trường" aria-hidden="true"></i><span class="sr-only">đã xác thực email trường</span>' : ''}
+      ${badge ? '<i class="fa-solid fa-circle-check shrink-0 text-xs text-emerald-500" title="Đã xác thực email trường" aria-hidden="true"></i><span class="sr-only">đã xác thực email trường</span>' : ''}
     </p>`;
   }
 
@@ -405,22 +414,29 @@
   function actionButtons(product, deal, { compact = false } = {}) {
     const size = compact ? ' !h-10 !px-1 whitespace-nowrap' : '';
     if (isOwnProduct(product)) {
-      return `<button type="button" data-market-action="open-offers" class="${BTN.outline}${size}">
+      const manage = `<button type="button" data-market-action="open-offers" class="${BTN.outline}${size}">
         ${compact ? 'Quản lý offer' : '<i class="fa-solid fa-handshake-angle" aria-hidden="true"></i> Quản lý offer của tin này'}
       </button>`;
+      return compact ? manage : `${manage}
+      <button type="button" data-market-action="delete-product" data-product-id="${product.id}" class="${BTN.outline} !text-rose-600 !ring-rose-200 hover:!bg-rose-50">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xoá tin này
+      </button>`;
     }
+    const messageButton = compact ? '' : `<button type="button" data-market-action="message-seller" data-product-id="${product.id}" class="${BTN.outline} col-span-2">
+      <i class="fa-solid fa-message" aria-hidden="true"></i> Nhắn người bán
+    </button>`;
     const offerButton = `<button type="button" data-market-action="offer" data-product-id="${product.id}" class="${BTN.outline}${size}">
       ${compact ? 'Trả giá' : '<i class="fa-solid fa-tag" aria-hidden="true"></i> Trả giá'}
     </button>`;
     if (deal) {
       return `<button type="button" data-market-action="buy" data-product-id="${product.id}" data-offer-id="${deal.id}" class="${BTN.gold}${size}">
           ${compact ? 'Mua giá Deal' : '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Mua ngay với giá Deal'}
-        </button>${compact ? '' : offerButton}`;
+        </button>${compact ? '' : offerButton}${messageButton}`;
     }
     return `${offerButton}
       <button type="button" data-market-action="buy" data-product-id="${product.id}" class="${BTN.primary}${size}">
         ${compact ? '<span class="sm:hidden">Mua</span><span class="hidden sm:inline">Mua ngay</span>' : '<i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Mua ngay'}
-      </button>`;
+      </button>${messageButton}`;
   }
 
   function priceBlock(product, deal, size = 'text-[17px]') {
@@ -445,8 +461,8 @@
   }
 
   function imageBadge(deal, own, promoted) {
-    if (own) return '<span class="absolute left-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur">Tin của bạn</span>';
-    if (deal) return '<span class="absolute left-3 top-3 rounded-full bg-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-950">Deal đã chốt</span>';
+    if (own) return '<span class="absolute left-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">Tin của bạn</span>';
+    if (deal) return '<span class="absolute left-3 top-3 rounded-full bg-amber-300 px-3 py-1 text-xs font-semibold text-amber-950">Deal đã chốt</span>';
     if (promoted) return '<span class="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 backdrop-blur">Quảng cáo</span>';
     return '';
   }
@@ -512,6 +528,43 @@
         <span class="mt-2 line-clamp-2 block text-[13px] font-medium leading-snug text-ink">${esc(product.title)}</span>
         <span class="mt-0.5 block text-[13px] text-slate-500">${vnd(product.price)}</span>
       </a>`;
+  }
+
+  function timeAgo(isoText) {
+    const minutes = Math.max(1, Math.round((Date.now() - new Date(isoText).getTime()) / 60000));
+    if (minutes < 60) return `${minutes} phút trước`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.round(hours / 24);
+    return days < 30 ? `${days} ngày trước` : `${Math.round(days / 30)} tháng trước`;
+  }
+
+  function soldCard(product) {
+    const img = product.image_url || FALLBACK_IMG;
+    return `
+      <div class="w-36 shrink-0 snap-start sm:w-44">
+        <span class="relative block aspect-square overflow-hidden rounded-2xl bg-white">
+          <img src="${esc(img)}" alt="" loading="lazy" data-fallback="${esc(FALLBACK_IMG)}" class="h-full w-full object-cover opacity-80">
+          <span class="absolute left-2 top-2 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-semibold text-page">Đã bán</span>
+        </span>
+        <span class="mt-2 line-clamp-2 block text-[13px] font-medium leading-snug text-ink">${esc(product.title)}</span>
+        <span class="mt-0.5 block text-[13px] text-slate-500">${vnd(product.sold_price || product.price)} · ${timeAgo(product.sold_at)}</span>
+      </div>`;
+  }
+
+  async function loadSold() {
+    const section = $('#marketSoldSection');
+    if (!section) return;
+    try {
+      const data = await api('/api/products/sold?limit=16', { auth: false });
+      const items = Array.isArray(data.products) ? data.products : [];
+      section.hidden = items.length === 0;
+      $('#marketSoldRow').innerHTML = items.map(soldCard).join('');
+      $('#marketSoldTotal').textContent = data.total ? `${data.total} món đã tìm được chủ mới qua Studeal` : '';
+    } catch (error) {
+      console.warn("[studeal] Không tải được tin vừa bán:", error);
+      section.hidden = true;
+    }
   }
 
   function renderRecent() {
@@ -633,7 +686,7 @@
 
             <dl class="mt-5 grid grid-cols-2 gap-3 text-[13px]">
               <div class="rounded-2xl bg-slate-100 p-3.5"><dt class="text-slate-500">Tình trạng</dt><dd class="mt-0.5 text-[15px] font-semibold text-ink">${esc(product.condition_text || 'Chưa ghi')}</dd></div>
-              <div class="rounded-2xl bg-slate-100 p-3.5"><dt class="text-slate-500">Người bán</dt><dd class="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink"><span>${esc(product.seller ? product.seller.alias : 'Sinh viên')}</span>${badge ? '<i class="fa-solid fa-circle-check text-xs text-emerald-500" aria-hidden="true"></i>' : ''}</dd>${badge ? `<dd class="text-slate-500">${esc(badge)}</dd>` : ''}</div>
+              <div class="rounded-2xl bg-slate-100 p-3.5"><dt class="text-slate-500">Người bán</dt><dd class="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink"><span>${esc(product.seller ? product.seller.alias : 'Sinh viên')}</span>${badge ? '<i class="fa-solid fa-circle-check text-xs text-emerald-500" aria-hidden="true"></i>' : ''}</dd>${badge ? `<dd class="text-slate-500">${esc(badge)}</dd>` : ''}${product.seller && product.seller.sold_count ? `<dd class="text-slate-500">Đã bán ${product.seller.sold_count} món</dd>` : ''}</div>
             </dl>
 
             ${product.description ? `<p class="mt-5 whitespace-pre-line text-[15px] leading-relaxed text-slate-600">${esc(product.description)}</p>` : ''}
@@ -762,6 +815,19 @@
 
     if (vipSection) vipSection.classList.toggle('hidden', vipProducts.length === 0);
     vipGrid.innerHTML = vipProducts.slice(0, 4).map(vipCard).join('');
+    const gridProducts = [...vipProducts.slice(4), ...normalProducts];
+    const filterSig = JSON.stringify(state.filters);
+    if (filterSig !== state.filterSig) {
+      state.filterSig = filterSig;
+      state.visible = PAGE_SIZE;
+    }
+    const moreWrap = $('#marketMoreWrap');
+    const remaining = gridProducts.length - state.visible;
+    if (moreWrap) {
+      moreWrap.hidden = remaining <= 0;
+      const more = $('#marketMore');
+      if (more) more.textContent = `Xem thêm ${Math.min(remaining, PAGE_SIZE)} tin`;
+    }
 
     if (empty) empty.classList.toggle('hidden', total > 0);
     if (!total) {
@@ -769,8 +835,8 @@
         grid.innerHTML = '';
         grid.classList.add('hidden');
       }
-    } else if (normalProducts.length) {
-      grid.innerHTML = normalProducts.map(productCard).join('');
+    } else if (gridProducts.length) {
+      grid.innerHTML = gridProducts.slice(0, state.visible).map(productCard).join('');
       grid.classList.remove('hidden');
     } else {
       grid.innerHTML = '<div class="col-span-full border border-dashed border-amber-200 bg-amber-50 px-5 py-8 text-center text-xs font-semibold text-amber-800">Các tin phù hợp đang nằm trong khu vực Tin đăng tài trợ (VIP) phía trên.</div>';
@@ -790,6 +856,13 @@
       offersCount.textContent = String(pending);
       offersCount.classList.toggle('hidden', pending === 0);
       offersCount.classList.toggle('inline-flex', pending > 0);
+    }
+    const messagesCount = $('#marketMessagesCount');
+    if (messagesCount) {
+      const unread = state.user ? state.unreadMessages : 0;
+      messagesCount.textContent = String(unread);
+      messagesCount.classList.toggle('hidden', unread === 0);
+      messagesCount.classList.toggle('inline-flex', unread > 0);
     }
     const savedCount = $('#marketSavedCount');
     if (savedCount) savedCount.textContent = String(state.saved.length);
@@ -830,7 +903,7 @@
       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[13px] font-semibold text-white">${userInitial(state.user)}</span>
       <span class="hidden min-w-0 sm:block">
         <span class="block truncate text-[13px] font-semibold leading-tight text-ink">${esc(state.user.name)}</span>
-        <span class="block truncate text-[11px] leading-tight ${verified ? 'text-emerald-600' : 'text-slate-400'}">${verified ? `Đã xác thực ${esc(state.user.university_name || 'mail sinh viên')}` : 'Chưa xác thực'}</span>
+        <span class="block truncate text-xs leading-tight ${verified ? 'text-emerald-600' : 'text-slate-400'}">${verified ? `Đã xác thực ${esc(state.user.university_name || 'mail sinh viên')}` : 'Chưa xác thực'}</span>
       </span>
     </button>`;
   }
@@ -851,7 +924,7 @@
     state.loadingProducts = true;
     if (!silent) showLoadingState();
     try {
-      const data = await api('/api/products?limit=100', { auth: false });
+      const data = await api('/api/products?limit=200', { auth: false });
       state.products = Array.isArray(data.products) ? data.products : [];
       state.productsLoaded = true;
       state.productError = null;
@@ -903,6 +976,10 @@
     state.authReady = true;
     state.offers = { sent: [], received: [] };
     state.orders = { buying: [], selling: [], orders: [] };
+    state.conversations = [];
+    state.myProducts = [];
+    state.conversationsLoaded = false;
+    state.unreadMessages = 0;
     state.cart = null;
     state.afterAuth = null;
     storageRemove(TOKEN_KEY);
@@ -955,8 +1032,11 @@
       api('/api/auth/me'),
       api('/api/offers/my'),
       api('/api/orders/my'),
+      api('/api/conversations'),
+      api('/api/products/my'),
     ]);
-    const [me, offers, orders] = results;
+    const [me, offers, orders, conversations, mine] = results;
+    if (mine.status === 'fulfilled') state.myProducts = Array.isArray(mine.value.products) ? mine.value.products : [];
     if (version !== state.sessionGeneration || token !== state.token) return;
     if (me.status === 'fulfilled' && me.value.user) state.user = me.value.user;
     if (offers.status === 'fulfilled') {
@@ -971,6 +1051,14 @@
         selling: Array.isArray(orders.value.selling) ? orders.value.selling : [],
         orders: Array.isArray(orders.value.orders) ? orders.value.orders : [],
       };
+    }
+    if (conversations.status === 'fulfilled') {
+      const unread = Number(conversations.value.unread) || 0;
+      // Báo khi có tin nhắn mới đến trong lúc đang xem trang (không báo ở lần nạp đầu).
+      if (state.conversationsLoaded && unread > state.unreadMessages && !state.thread) toast('Bạn có tin nhắn mới từ người mua/bán.', 'info');
+      state.conversations = Array.isArray(conversations.value.conversations) ? conversations.value.conversations : [];
+      state.unreadMessages = unread;
+      state.conversationsLoaded = true;
     }
     state.authReady = true;
     updateAuthUI();
@@ -988,6 +1076,8 @@
     else if (action.type === 'buy') addToCart(action.productId, action.offerId || null);
     else if (action.type === 'offers') openOffersModal('received');
     else if (action.type === 'sell') openSellModal();
+    else if (action.type === 'message') messageSeller(action.productId);
+    else if (action.type === 'messages') openOffersModal('messages');
     else if (action.type === 'verify-student') openStudentVerification();
     else if (action.type === 'checkout') {
       openCart();
@@ -1015,19 +1105,19 @@
     state.authTab = tab;
     const isLogin = tab === 'login';
     const continueNote = state.afterAuth
-      ? '<p class="mt-3 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-100"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>Đăng nhập để tiếp tục thao tác bạn vừa chọn.</p>'
+      ? '<p class="mt-3 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 ring-1 ring-amber-100"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>Đăng nhập để tiếp tục thao tác bạn vừa chọn.</p>'
       : '';
     const form = isLogin ? `
       <form data-market-form="login" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
         <div>
-          <label for="marketLoginEmail" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Email tài khoản</label>
+          <label for="marketLoginEmail" class="mb-1.5 block text-xs font-extrabold text-slate-700">Email tài khoản</label>
           <input id="marketLoginEmail" name="email" type="email" autocomplete="email" required
                  class="h-11 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="ban@studeal.namprojects.site">
         </div>
         <div>
-          <label for="marketLoginPassword" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Mật khẩu</label>
+          <label for="marketLoginPassword" class="mb-1.5 block text-xs font-extrabold text-slate-700">Mật khẩu</label>
           <input id="marketLoginPassword" name="password" type="password" autocomplete="current-password" required
                  class="h-11 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="Ít nhất 6 ký tự">
@@ -1037,40 +1127,44 @@
         </button>
       </form>
       <div class="mt-4 border border-sky-100 bg-sky-50/70 p-3.5">
-        <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-sky-700">Tài khoản demo</p>
-        <p class="mt-1 text-[10px] leading-relaxed text-slate-500">Mật khẩu <strong class="text-slate-700">123456</strong>. OTP demo hiện ngay ở bước sau.</p>
+        <p class="text-xs font-extrabold uppercase tracking-[0.14em] text-sky-700">Tài khoản demo</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-500">Mật khẩu <strong class="text-slate-700">123456</strong>. OTP demo hiện ngay ở bước sau.</p>
         <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <button type="button" data-market-action="quick-login" data-email="nguyenvana@gmail.com" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-[10px] font-extrabold text-sky-700 ring-1 ring-sky-100 transition hover:bg-sky-100">
+          <button type="button" data-market-action="quick-login" data-email="nguyenvana@gmail.com" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-xs font-extrabold text-sky-700 ring-1 ring-sky-100 transition hover:bg-sky-100">
             <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Nguyễn Văn A · Mua
           </button>
-          <button type="button" data-market-action="quick-login" data-email="xxxxxxxxxx@student.hcmus.edu.vn" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-[10px] font-extrabold text-emerald-700 ring-1 ring-emerald-100 transition hover:bg-emerald-50">
+          <button type="button" data-market-action="quick-login" data-email="xxxxxxxxxx@student.hcmus.edu.vn" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-100 transition hover:bg-emerald-50">
             <i class="fa-solid fa-store" aria-hidden="true"></i> Trần Thị B · KHTN
           </button>
-          <button type="button" data-market-action="quick-login" data-email="xxxxxxxx@gm.uit.edu.vn" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-[10px] font-extrabold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-50">
+          <button type="button" data-market-action="quick-login" data-email="xxxxxxxx@gm.uit.edu.vn" class="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-white px-2 text-xs font-extrabold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-50">
             <i class="fa-solid fa-store" aria-hidden="true"></i> Lê Văn C · UIT
           </button>
         </div>
       </div>` : `
       <form data-market-form="register" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
         <div>
-          <label for="marketRegisterName" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Họ và tên</label>
+          <label for="marketRegisterName" class="mb-1.5 block text-xs font-extrabold text-slate-700">Họ và tên</label>
           <input id="marketRegisterName" name="name" type="text" autocomplete="name" required maxlength="80"
                  class="h-11 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="Nguyễn Minh Anh">
         </div>
         <div>
-          <label for="marketRegisterEmail" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Email</label>
+          <label for="marketRegisterEmail" class="mb-1.5 block text-xs font-extrabold text-slate-700">Email</label>
           <input id="marketRegisterEmail" name="email" type="email" autocomplete="email" required
                  class="h-11 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="ban@studeal.namprojects.site">
         </div>
         <div>
-          <label for="marketRegisterPassword" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Mật khẩu</label>
+          <label for="marketRegisterPassword" class="mb-1.5 block text-xs font-extrabold text-slate-700">Mật khẩu</label>
           <input id="marketRegisterPassword" name="password" type="password" autocomplete="new-password" required minlength="6"
                  class="h-11 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="Ít nhất 6 ký tự">
         </div>
+        <label class="flex cursor-pointer items-start gap-2 text-xs leading-relaxed text-slate-600">
+          <input type="checkbox" name="accept_terms" required class="mt-0.5 border-slate-300 text-sky-600 focus:ring-sky-500">
+          <span>Tôi đã đọc và đồng ý <a href="/quy-che/" target="_blank" rel="noopener" class="font-semibold text-sky-700 underline">Quy chế hoạt động</a> và <a href="/chinh-sach-du-lieu/" target="_blank" rel="noopener" class="font-semibold text-sky-700 underline">Chính sách bảo vệ dữ liệu cá nhân</a> của Studeal.</span>
+        </label>
         <button type="submit" class="${BTN.primary} h-11">
           <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tạo tài khoản &amp; nhận OTP
         </button>
@@ -1078,7 +1172,7 @@
 
     openModal(`
       <div class="pr-8">
-        <span class="inline-flex items-center gap-2 bg-sky-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-sky-700 ring-1 ring-sky-100">
+        <span class="inline-flex items-center gap-2 bg-sky-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.16em] text-sky-700 ring-1 ring-sky-100">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Tài khoản Studeal
         </span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">${isLogin ? 'Chào mừng trở lại' : 'Tạo tài khoản sinh viên'}</h2>
@@ -1090,7 +1184,7 @@
         ${authTabButton('register', 'Đăng ký')}
       </div>
       ${form}
-      <p class="mt-4 text-center text-[10px] leading-relaxed text-slate-400">Không chia sẻ số điện thoại, Zalo hay email cá nhân trong nội dung trả giá.</p>
+      <p class="mt-4 text-center text-xs leading-relaxed text-slate-400">Không chia sẻ số điện thoại, Zalo hay email cá nhân trong nội dung trả giá.</p>
     `, { label: isLogin ? 'Đăng nhập Studeal' : 'Đăng ký Studeal' });
   }
 
@@ -1130,10 +1224,10 @@
       <div class="absolute right-14 top-3 border border-dashed border-amber-300 bg-amber-50 px-3 py-2 shadow-lg sm:right-16 sm:top-4">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <p class="text-[8px] font-extrabold uppercase tracking-[0.12em] text-amber-700">OTP gợi ý · demo</p>
+            <p class="text-xs font-extrabold uppercase tracking-[0.12em] text-amber-700">OTP gợi ý · demo</p>
             <p class="mt-0.5 text-base font-extrabold tracking-[0.25em] text-amber-900">${esc(flow.debugOtp)}</p>
           </div>
-          <button type="button" data-market-action="fill-otp" class="inline-flex h-8 items-center gap-1 bg-white px-3 text-[10px] font-extrabold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100">
+          <button type="button" data-market-action="fill-otp" class="inline-flex h-8 items-center gap-1 bg-white px-3 text-xs font-extrabold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100">
             <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Điền mã
           </button>
         </div>
@@ -1141,20 +1235,20 @@
 
     openModal(`
       <div class="relative pr-8">
-        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-100">
+        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-100">
           <i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i> Xác thực OTP
         </span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">Nhập mã 6 chữ số</h2>
         <p class="mt-2 text-xs leading-relaxed text-slate-500">${esc(flow.message || 'Mã OTP đã được gửi tới email tài khoản.')}</p>
-        <p class="mt-2 inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">
+        <p class="mt-2 inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
           <i class="fa-solid fa-at text-slate-400" aria-hidden="true"></i> ${esc(flow.accountEmail || '')}
         </p>
         ${debugBox}
       </div>
       <form data-market-form="otp" data-email="${esc(flow.accountEmail || '')}" data-purpose="${esc(flow.purpose || 'LOGIN')}" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
         <div>
-          <label for="marketOtp" class="mb-1.5 block text-[11px] font-extrabold text-slate-700">Mã OTP</label>
+          <label for="marketOtp" class="mb-1.5 block text-xs font-extrabold text-slate-700">Mã OTP</label>
           <input id="marketOtp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required
                  class="h-14 w-full border border-slate-200 bg-slate-50 px-3 text-center text-xl font-extrabold tracking-[0.4em] text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
                  placeholder="••••••">
@@ -1163,8 +1257,8 @@
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Xác thực &amp; đăng nhập
         </button>
         <div class="flex items-center justify-between gap-2">
-          <button type="button" data-market-action="resend-otp" class="text-[10px] font-bold text-sky-700 hover:text-sky-800">Gửi lại OTP</button>
-          <button type="button" data-market-action="auth-back" class="text-[10px] font-bold text-slate-500 hover:text-slate-700">Quay lại</button>
+          <button type="button" data-market-action="resend-otp" class="text-xs font-bold text-sky-700 hover:text-sky-800">Gửi lại OTP</button>
+          <button type="button" data-market-action="auth-back" class="text-xs font-bold text-slate-500 hover:text-slate-700">Quay lại</button>
         </div>
       </form>
     `, { label: 'Xác thực OTP' });
@@ -1244,16 +1338,16 @@
     const local = String(state.user.email || 'sinhvien').split('@')[0].replace(/[^a-z0-9._-]/gi, '') || 'sinhvien';
     openModal(`
       <div class="pr-8">
-        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-100"><i class="fa-solid fa-graduation-cap"></i>Xác thực sinh viên</span>
+        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-100"><i class="fa-solid fa-graduation-cap"></i>Xác thực sinh viên</span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">Xác thực email trường</h2>
         <p class="mt-2 text-xs leading-relaxed text-slate-500">Nhập email .edu.vn để nhận OTP và cấp huy hiệu trường. Email trường không hiển thị cho người mua; xác thực mở khóa chức năng đăng bán.</p>
       </div>
-      ${state.user.is_student_verified ? `<div class="mt-4 border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-semibold text-emerald-800"><i class="fa-solid fa-circle-check mr-1"></i>Đã xác thực ${esc(state.user.university_name || 'mail sinh viên')} · ${esc(state.user.student_email || '')}</div>` : ''}
+      ${state.user.is_student_verified ? `<div class="mt-4 border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"><i class="fa-solid fa-circle-check mr-1"></i>Đã xác thực ${esc(state.user.university_name || 'mail sinh viên')} · ${esc(state.user.student_email || '')}</div>` : ''}
       <form data-market-form="student" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
-        <label for="marketStudentEmail" class="block text-[11px] font-extrabold text-slate-700">Email sinh viên .edu.vn</label>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <label for="marketStudentEmail" class="block text-xs font-extrabold text-slate-700">Email sinh viên .edu.vn</label>
         <input id="marketStudentEmail" name="student_email" type="email" autocomplete="email" required value="${esc(`${local}@student.hcmus.edu.vn`)}" placeholder="tenban@student.hcmus.edu.vn" class="h-12 w-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-ink outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100">
-        <div class=" bg-sky-50 p-3 text-[10px] leading-relaxed text-sky-800 ring-1 ring-sky-100"><strong>Hỗ trợ:</strong> @student.hcmus.edu.vn, @gm.uit.edu.vn, @hcmut.edu.vn, @st.ueh.edu.vn và các email trường .edu.vn khác.</div>
+        <div class=" bg-sky-50 p-3 text-xs leading-relaxed text-sky-800 ring-1 ring-sky-100"><strong>Hỗ trợ:</strong> @student.hcmus.edu.vn, @gm.uit.edu.vn, @hcmut.edu.vn, @st.ueh.edu.vn và các email trường .edu.vn khác.</div>
         <button type="submit" class="${BTN.primary} h-11"><i class="fa-solid fa-paper-plane"></i>Gửi OTP xác thực</button>
       </form>
     `, { label: 'Xác thực email sinh viên' });
@@ -1293,39 +1387,40 @@
     if (!state.user.is_student_verified) {
       state.afterAuth = { type: 'sell' };
       openModal(`
-        <div class="pr-8"><span class="inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800"><i class="fa-solid fa-lock"></i>Cần xác thực</span>
+        <div class="pr-8"><span class="inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-800"><i class="fa-solid fa-lock"></i>Cần xác thực</span>
         <h2 class="mt-3 text-2xl font-extrabold text-ink">Mở khóa Đăng bán</h2>
         <p class="mt-2 text-xs leading-relaxed text-slate-500">Xác thực email sinh viên .edu.vn để đăng tin và nhận huy hiệu trường.</p></div>
         <div class="mt-5 grid gap-2"><button type="button" data-market-action="verify-student" class="${BTN.primary} h-11"><i class="fa-solid fa-graduation-cap"></i>Xác thực email sinh viên</button><button type="button" data-market-action="sell-demo-link" class="inline-flex h-10 items-center justify-center bg-slate-100 text-xs font-bold text-slate-600">Quay lại</button></div>
       `, { label: 'Xác thực để đăng bán' });
       return;
     }
-    const categories = ['Giáo trình', 'Điện tử', 'Đồ trọ', 'Dụng cụ học tập'];
+    const categories = ['Giáo trình', 'Sách tham khảo', 'Điện tử', 'Đồ trọ', 'Dụng cụ học tập', 'Thời trang', 'Xe & Thể thao'];
     const conditions = ['Mới 99%', 'Khá 90%', 'Cũ dùng tốt'];
     openModal(`
-      <div class="pr-8"><span class="inline-flex items-center gap-2 bg-sky-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-sky-700"><i class="fa-solid fa-store"></i>Đăng bán miễn phí</span>
+      <div class="pr-8"><span class="inline-flex items-center gap-2 bg-sky-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide text-sky-700"><i class="fa-solid fa-store"></i>Đăng bán miễn phí</span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">Đăng món đồ lên chợ</h2>
         <p class="mt-2 text-xs leading-relaxed text-slate-500">Thông tin liên lạc được ẩn. Chỉ sinh viên đã xác thực mới đăng bán được.</p></div>
       <form data-market-form="sell" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
-        <div><label for="marketSellTitle" class="mb-1 block text-[10px] font-extrabold text-slate-700">Tên món đồ</label><input id="marketSellTitle" name="title" required minlength="5" maxlength="160" placeholder="Ví dụ: Giáo trình Giải tích 1" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"></div>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <div><label for="marketSellTitle" class="mb-1 block text-xs font-extrabold text-slate-700">Tên món đồ</label><input id="marketSellTitle" name="title" required minlength="5" maxlength="160" placeholder="Ví dụ: Giáo trình Giải tích 1" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"></div>
         <div class="grid grid-cols-2 gap-2">
-          <div><label for="marketSellCategory" class="mb-1 block text-[10px] font-extrabold text-slate-700">Danh mục</label><select id="marketSellCategory" name="category" class="h-10 w-full border border-slate-200 bg-white px-2 text-xs font-semibold text-ink">${categories.map((item) => `<option>${esc(item)}</option>`).join('')}</select></div>
-          <div><label for="marketSellCondition" class="mb-1 block text-[10px] font-extrabold text-slate-700">Tình trạng</label><select id="marketSellCondition" name="condition_text" class="h-10 w-full border border-slate-200 bg-white px-2 text-xs font-semibold text-ink">${conditions.map((item) => `<option>${esc(item)}</option>`).join('')}</select></div>
+          <div><label for="marketSellCategory" class="mb-1 block text-xs font-extrabold text-slate-700">Danh mục</label><select id="marketSellCategory" name="category" class="h-10 w-full border border-slate-200 bg-white px-2 text-xs font-semibold text-ink">${categories.map((item) => `<option>${esc(item)}</option>`).join('')}</select></div>
+          <div><label for="marketSellCondition" class="mb-1 block text-xs font-extrabold text-slate-700">Tình trạng</label><select id="marketSellCondition" name="condition_text" class="h-10 w-full border border-slate-200 bg-white px-2 text-xs font-semibold text-ink">${conditions.map((item) => `<option>${esc(item)}</option>`).join('')}</select></div>
         </div>
-        <div class="grid grid-cols-1 gap-2"><div><label for="marketSellPrice" class="mb-1 block text-[10px] font-extrabold text-slate-700">Giá bán (đ)</label><input id="marketSellPrice" name="price" type="number" min="1000" step="1000" required placeholder="75000" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div></div>
-        <div><label for="marketSellDescription" class="mb-1 block text-[10px] font-extrabold text-slate-700">Mô tả</label><textarea id="marketSellDescription" name="description" maxlength="3000" rows="3" placeholder="Mô tả tình trạng, phụ kiện, lý do bán…" class="w-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-ink outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"></textarea><p id="marketPhoneWarning" class="mt-1 hidden bg-rose-50 px-2.5 py-2 text-[10px] font-bold text-rose-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Phát hiện số điện thoại. Không đăng thông tin liên lạc để giữ ẩn danh.</p></div>
-        <div class="grid gap-2 sm:grid-cols-2"><div><label for="marketSellImageUrl" class="mb-1 block text-[10px] font-extrabold text-slate-700">Link ảnh (tùy chọn)</label><input id="marketSellImageUrl" name="image_url" type="url" placeholder="https://…" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div><div><label for="marketSellImageFile" class="mb-1 block text-[10px] font-extrabold text-slate-700">Hoặc tải ảnh lên</label><input id="marketSellImageFile" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="block w-full text-[10px] text-slate-500 file:mr-2 file:border-0 file:bg-sky-50 file:px-2 file:py-2 file:text-[10px] file:font-bold file:text-sky-700"><p class="mt-1 text-[9px] text-slate-400">JPG/PNG/WEBP/GIF · tối đa 5MB</p></div></div>
+        <div class="grid grid-cols-1 gap-2"><div><label for="marketSellPrice" class="mb-1 block text-xs font-extrabold text-slate-700">Giá bán (đ)</label><input id="marketSellPrice" name="price" type="number" min="1000" step="1000" required placeholder="75000" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div></div>
+        <div><label for="marketSellDescription" class="mb-1 block text-xs font-extrabold text-slate-700">Mô tả</label><textarea id="marketSellDescription" name="description" maxlength="3000" rows="3" placeholder="Mô tả tình trạng, phụ kiện, lý do bán…" class="w-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-ink outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"></textarea><p id="marketPhoneWarning" class="mt-1 hidden bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Phát hiện số điện thoại. Không đăng thông tin liên lạc để giữ ẩn danh.</p></div>
+        <div class="grid gap-2 sm:grid-cols-2"><div><label for="marketSellImageUrl" class="mb-1 block text-xs font-extrabold text-slate-700">Link ảnh (tùy chọn)</label><input id="marketSellImageUrl" name="image_url" type="url" placeholder="https://…" class="h-10 w-full border border-slate-200 bg-slate-50 px-3 text-xs text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div><div><label for="marketSellImageFile" class="mb-1 block text-xs font-extrabold text-slate-700">Hoặc tải ảnh lên</label><input id="marketSellImageFile" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="block w-full text-xs text-slate-500 file:mr-2 file:border-0 file:bg-sky-50 file:px-2 file:py-2 file:text-xs file:font-bold file:text-sky-700"><p class="mt-1 text-xs text-slate-400">JPG/PNG/WEBP/GIF · tối đa 5MB</p></div></div>
         <div class=" border border-slate-200 bg-slate-50 p-3">
-          <p class="mb-2 text-[10px] font-extrabold text-slate-700">Phương thức giao dịch chấp nhận</p>
-          <div class="space-y-2 text-[10px] font-semibold text-slate-600">
+          <p class="mb-2 text-xs font-extrabold text-slate-700">Phương thức giao dịch chấp nhận</p>
+          <div class="space-y-2 text-xs font-semibold text-slate-600">
             <label class="flex items-center gap-2"><input type="checkbox" name="allow_meetup" checked class=" border-slate-300 text-sky-600 focus:ring-sky-500">Gặp mặt tại trường / phường</label>
             <label class="flex items-center gap-2"><input type="checkbox" name="allow_ship_3rd" class=" border-slate-300 text-sky-600 focus:ring-sky-500">Ship bên thứ 3 (Grab/AhaMove)</label>
             <label class="flex items-center gap-2"><input type="checkbox" name="allow_khtn_routine" class=" border-slate-300 text-emerald-600 focus:ring-emerald-500">Tuyến cố định KHTN CS1-CS2 miễn phí</label>
           </div>
-          <div class="mt-2"><label for="marketMeetupLocation" class="mb-1 block text-[9px] font-bold text-slate-500">Tên trường / phường / điểm hẹn</label><input id="marketMeetupLocation" name="meetup_location" maxlength="200" value="${esc(state.user.university_name || '')}" placeholder="ĐH KHTN CS1 hoặc Phường Đông Hòa" class="h-9 w-full border border-slate-200 bg-white px-3 text-[10px] font-semibold text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div>
+          <div class="mt-2"><label for="marketMeetupLocation" class="mb-1 block text-xs font-bold text-slate-500">Tên trường / phường / điểm hẹn</label><input id="marketMeetupLocation" name="meetup_location" maxlength="200" value="${esc(state.user.university_name || '')}" placeholder="ĐH KHTN CS1 hoặc Phường Đông Hòa" class="h-9 w-full border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"></div>
         </div>
-        <label class="flex cursor-pointer items-start gap-2 border border-sky-200 bg-sky-50 p-3"><input type="checkbox" name="is_promoted" class="mt-0.5 border-sky-300 text-sky-600 focus:ring-sky-500"><span><strong class="block text-[10px] font-extrabold text-sky-900">Mua gói Quảng cáo Đẩy tin Đầu trang (+15.000đ)</strong><span class="mt-0.5 block text-[9px] text-sky-700">Gắn nhãn Quảng cáo và ưu tiên hiển thị VIP. Phí demo ghi nhận theo gói đăng.</span></span></label>
+        <label class="flex cursor-pointer items-start gap-2 border border-sky-200 bg-sky-50 p-3"><input type="checkbox" name="is_promoted" class="mt-0.5 border-sky-300 text-sky-600 focus:ring-sky-500"><span><strong class="block text-xs font-extrabold text-sky-900">Mua gói Quảng cáo Đẩy tin Đầu trang (+15.000đ)</strong><span class="mt-0.5 block text-xs text-sky-700">Gắn nhãn Quảng cáo và ưu tiên hiển thị VIP. Phí demo ghi nhận theo gói đăng.</span></span></label>
+        ${state.user.seller_terms_accepted ? '' : `<label class="flex cursor-pointer items-start gap-2 border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><input type="checkbox" name="accept_seller_terms" required class="mt-0.5 border-amber-300 text-amber-600 focus:ring-amber-500"><span><strong class="block font-extrabold">Cam kết của người bán (lần đầu đăng bán)</strong>Tôi cam kết món hàng thuộc quyền sở hữu hợp pháp của tôi, đúng với mô tả và ảnh, không thuộc <a href="/quy-che/#8-hàng-hóa-cấm-đăng-bán" target="_blank" rel="noopener" class="font-semibold underline">danh mục hàng cấm</a>, và tuân thủ <a href="/quy-che/" target="_blank" rel="noopener" class="font-semibold underline">Quy chế hoạt động</a>.</span></label>`}
         <button type="submit" class="${BTN.primary} h-11"><i class="fa-solid fa-cloud-arrow-up"></i>Đăng bán ngay</button>
       </form>
     `, { wide: true, label: 'Đăng bán sản phẩm' });
@@ -1342,9 +1437,13 @@
     if (!form.elements.allow_meetup.checked && !form.elements.allow_ship_3rd.checked && !form.elements.allow_khtn_routine.checked) {
       return showFormError(form, 'Chọn ít nhất một phương thức giao dịch.');
     }
+    const sellerTerms = form.elements.accept_seller_terms;
+    if (sellerTerms && !sellerTerms.checked) return showFormError(form, 'Bạn cần đồng ý cam kết của người bán trước khi đăng tin.');
+    if (sellerTerms) formData.set('accept_seller_terms', '1');
     setButtonLoading(button, true, 'Đang đăng tin…');
     try {
       const data = await api('/api/products', { method: 'POST', form: formData });
+      if (state.user) state.user.seller_terms_accepted = true;
       closeModal();
       toast(data.message || 'Đăng bán thành công.', 'success');
       await loadProducts();
@@ -1383,9 +1482,9 @@
   function accountTabButton(tab, label, count, icon) {
     const active = state.offersTab === tab;
     return `<button type="button" data-market-action="offers-tab" data-tab="${tab}"
-      class="inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 text-[11px] font-extrabold transition ${active ? 'bg-sky-600 text-white shadow-lg shadow-sky-500/20' : 'bg-white text-slate-500 ring-1 ring-slate-200 hover:bg-sky-50 hover:text-sky-700'}">
+      class="inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 text-xs font-extrabold transition ${active ? 'bg-sky-600 text-white shadow-lg shadow-sky-500/20' : 'bg-white text-slate-500 ring-1 ring-slate-200 hover:bg-sky-50 hover:text-sky-700'}">
       <i class="fa-solid ${icon}" aria-hidden="true"></i> ${label}
-      <span class="inline-flex h-4 min-w-4 items-center justify-center px-1 text-[9px] ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span>
+      <span class="inline-flex h-4 min-w-4 items-center justify-center px-1 text-xs ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span>
     </button>`;
   }
 
@@ -1421,22 +1520,67 @@
               <p class="line-clamp-2 text-[12px] font-extrabold leading-snug text-ink">${esc(offer.product ? offer.product.title : 'Sản phẩm')}</p>
               ${statusPill(offer.status)}
             </div>
-            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
+            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
               <span>${otherLabel}: <strong class="text-slate-700">${esc(other ? other.alias : 'Sinh viên ẩn danh')}</strong></span>
               ${other && other.university ? `<span class=" bg-sky-50 px-1.5 py-0.5 font-bold text-sky-700">${esc(other.university)}</span>` : ''}
               <span>· ${fmtDate(offer.created_at)}</span>
             </div>
             <div class="mt-2 flex flex-wrap items-center gap-2">
-              <span class=" bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-500">Niêm yết <strong class="text-slate-700">${vnd(listed)}</strong></span>
-              <span class=" bg-amber-50 px-2 py-1 text-[10px] font-extrabold text-amber-800 ring-1 ring-amber-100">Offer <strong>${vnd(offered)}</strong></span>
+              <span class=" bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-500">Niêm yết <strong class="text-slate-700">${vnd(listed)}</strong></span>
+              <span class=" bg-amber-50 px-2 py-1 text-xs font-extrabold text-amber-800 ring-1 ring-amber-100">Offer <strong>${vnd(offered)}</strong></span>
             </div>
             ${actions}
             ${buyDeal}
-            ${!received && accepted && !available ? '<p class="mt-2 text-[10px] font-semibold text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>Sản phẩm đã được bán hoặc không còn khả dụng.</p>' : ''}
-            ${!pending && received && accepted ? '<p class="mt-2 text-[10px] font-semibold text-emerald-600"><i class="fa-solid fa-circle-check mr-1"></i>Đã chấp nhận. Người mua có thể thanh toán escrow.</p>' : ''}
+            ${!received && accepted && !available ? '<p class="mt-2 text-xs font-semibold text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>Sản phẩm đã được bán hoặc không còn khả dụng.</p>' : ''}
+            ${!pending && received && accepted ? '<p class="mt-2 text-xs font-semibold text-emerald-600"><i class="fa-solid fa-circle-check mr-1"></i>Đã chấp nhận. Người mua có thể thanh toán escrow.</p>' : ''}
           </div>
         </div>
       </article>`;
+  }
+
+  function myListingCard(product) {
+    const available = product.status === 'AVAILABLE';
+    const image = product.image_url || FALLBACK_IMG;
+    const pending = Number(product.pending_offers) || 0;
+    return `
+      <article class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <div class="flex items-start gap-3">
+          <img src="${esc(image)}" alt="" data-fallback="${esc(FALLBACK_IMG)}" class="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-slate-100">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <p class="line-clamp-2 text-[13px] font-semibold leading-snug text-ink">${esc(product.title)}</p>
+              ${statusPill(product.status)}
+            </div>
+            <p class="mt-1 text-xs text-slate-500">${vnd(product.price)} · ${esc(product.category)} · đăng ${fmtDate(product.created_at)}${pending ? ` · <strong class="text-amber-700">${pending} lời trả giá chờ</strong>` : ''}</p>
+            ${available ? `<div class="mt-3 flex flex-wrap gap-2">
+              <button type="button" data-market-action="open-detail" data-product-id="${product.id}" class="${BTN.soft}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Xem tin</button>
+              <button type="button" data-market-action="delete-product" data-product-id="${product.id}" data-from="account" class="${BTN.danger}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xoá tin</button>
+            </div>` : '<p class="mt-2 text-xs text-slate-400">Tin đã bán không xoá được vì đơn hàng vẫn cần thông tin món đồ.</p>'}
+          </div>
+        </div>
+      </article>`;
+  }
+
+  async function deleteProduct(productId, button) {
+    const product = productById(productId) || state.myProducts.find((item) => Number(item.id) === Number(productId));
+    const title = product ? product.title : 'tin này';
+    if (!window.confirm(`Xoá tin "${title}"?\n\nTin sẽ biến mất khỏi chợ, các lời trả giá đang chờ bị từ chối. Không khôi phục được.`)) return;
+    setButtonLoading(button, true, 'Đang xoá…');
+    try {
+      const data = await api(`/api/products/${productId}`, { method: 'DELETE' });
+      toast(data.message || 'Đã xoá tin.', 'success', 5200);
+      state.products = state.products.filter((item) => Number(item.id) !== Number(productId));
+      state.myProducts = state.myProducts.filter((item) => Number(item.id) !== Number(productId));
+      reconcileCartAfterProducts();
+      renderMarket(true);
+      renderRecent();
+      await refreshSession({ silent: true });
+      if (button && button.dataset.from === 'account' && state.user) renderAccountModal();
+      else closeModal();
+    } catch (error) {
+      setButtonLoading(button, false);
+      toast(error.message, 'error', 5200);
+    }
   }
 
   function orderCard(order) {
@@ -1462,15 +1606,15 @@
               <p class="line-clamp-2 text-[12px] font-extrabold leading-snug text-ink">${esc(order.product ? order.product.title : 'Đơn hàng')}</p>
               ${statusPill(order.escrow_status)}
             </div>
-            <p class="mt-1 text-[10px] font-semibold text-slate-500">${isBuyer ? 'Bạn mua' : 'Bạn bán'} · Mã đơn <strong class="text-slate-700">#${order.id}</strong> · ${esc(order.delivery_method_label)}</p>
-            ${order.delivery_detail ? `<p class="mt-1 line-clamp-1 text-[10px] text-slate-400">${esc(order.delivery_detail)}</p>` : ''}
+            <p class="mt-1 text-xs font-semibold text-slate-500">${isBuyer ? 'Bạn mua' : 'Bạn bán'} · Mã đơn <strong class="text-slate-700">#${order.id}</strong> · ${esc(order.delivery_method_label)}</p>
+            ${order.delivery_detail ? `<p class="mt-1 line-clamp-1 text-xs text-slate-400">${esc(order.delivery_detail)}</p>` : ''}
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2">
-              <span class="text-[10px] font-semibold text-slate-500">${isBuyer ? 'Bạn đã thanh toán' : 'Bạn nhận được (98%)'}</span>
+              <span class="text-xs font-semibold text-slate-500">${isBuyer ? 'Bạn đã thanh toán' : 'Bạn nhận được (98%)'}</span>
               <strong class="text-sm font-extrabold ${isBuyer ? 'text-sky-700' : 'text-emerald-700'}">${vnd(amount)}</strong>
             </div>
-            ${order.voucher_code ? `<p class="mt-1 text-[9px] font-bold text-emerald-600">Voucher ${esc(order.voucher_code)} · giảm ${vnd(order.discount_amount)}</p>` : ''}
+            ${order.voucher_code ? `<p class="mt-1 text-xs font-bold text-emerald-600">Voucher ${esc(order.voucher_code)} · giảm ${vnd(order.discount_amount)}</p>` : ''}
             ${actions}
-            ${order.escrow_status === 'COMPLETED' ? `<div class="mt-2 border border-emerald-100 bg-emerald-50 px-3 py-2 text-[10px] leading-relaxed text-emerald-800"><p class="font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Giao dịch hoàn tất</p><p class="mt-0.5">${isBuyer ? 'Đã cộng' : 'Được cộng'} ${vnd(order.seller_receive_amount)} (98%) vào Ví người bán · Phí sàn 2%: ${vnd(order.platform_fee_2_percent)}.</p></div>` : ''}
+            ${order.escrow_status === 'COMPLETED' ? `<div class="mt-2 border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-800"><p class="font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Giao dịch hoàn tất</p><p class="mt-0.5">${isBuyer ? 'Đã cộng' : 'Được cộng'} ${vnd(order.seller_receive_amount)} (98%) vào Ví người bán · Phí sàn 2%: ${vnd(order.platform_fee_2_percent)}.</p></div>` : ''}
           </div>
         </div>
       </article>`;
@@ -1480,8 +1624,131 @@
     return `<div class=" border border-dashed border-slate-200 bg-slate-50/60 px-5 py-10 text-center">
       <i class="fa-solid ${icon} text-2xl text-slate-300" aria-hidden="true"></i>
       <p class="mt-3 text-sm font-extrabold text-slate-700">${title}</p>
-      <p class="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-400">${text}</p>
+      <p class="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-400">${text}</p>
     </div>`;
+  }
+
+  /* ---------- Tin nhắn người mua - người bán ---------- */
+  function conversationCard(conversation) {
+    const last = conversation.last_message;
+    return `<button type="button" data-market-action="open-thread" data-conversation-id="${conversation.id}" class="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 transition hover:ring-sky-300">
+      <img src="${esc(conversation.product.image_url || FALLBACK_IMG)}" data-fallback="${FALLBACK_IMG}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover" loading="lazy">
+      <span class="min-w-0 flex-1">
+        <span class="flex items-center gap-2"><span class="truncate text-sm font-semibold text-ink">${esc(conversation.product.title)}</span>${conversation.unread ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-xs font-bold text-white">${conversation.unread}</span>` : ''}</span>
+        <span class="block truncate text-xs text-slate-500">${esc(conversation.other.role)} · ${esc(conversation.other.alias)}${conversation.other.university ? ` · ${esc(conversation.other.university)}` : ''}</span>
+        <span class="block truncate text-xs ${conversation.unread ? 'font-semibold text-slate-800' : 'text-slate-400'}">${last ? `${last.mine ? 'Bạn: ' : ''}${esc(last.body)}` : 'Chưa có tin nhắn'}</span>
+      </span>
+    </button>`;
+  }
+
+  function threadBubble(message) {
+    return `<div class="flex ${message.mine ? 'justify-end' : 'justify-start'}" data-message-id="${message.id}">
+      <div class="max-w-[80%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${message.mine ? 'bg-sky-600 text-white' : 'bg-white text-slate-800 ring-1 ring-slate-200'}">
+        <p class="whitespace-pre-line break-words">${esc(message.body)}</p>
+        <p class="mt-0.5 text-xs ${message.mine ? 'text-sky-100' : 'text-slate-400'}">${fmtDate(message.created_at)}</p>
+      </div>
+    </div>`;
+  }
+
+  function appendThreadMessages(messages) {
+    const log = $('#threadLog');
+    if (!log || !state.thread) return;
+    const fresh = messages.filter((m) => m.id > state.thread.lastId);
+    if (!fresh.length) return;
+    const empty = log.querySelector('[data-thread-empty]');
+    if (empty) empty.remove();
+    log.insertAdjacentHTML('beforeend', fresh.map(threadBubble).join(''));
+    state.thread.lastId = fresh[fresh.length - 1].id;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function stopThread() {
+    if (state.thread && state.thread.timer) window.clearInterval(state.thread.timer);
+    state.thread = null;
+  }
+
+  async function messageSeller(productId) {
+    if (!state.user) {
+      openAuth('login', { type: 'message', productId });
+      return;
+    }
+    try {
+      const data = await api('/api/conversations', { method: 'POST', body: { product_id: Number(productId) } });
+      openThread(data.conversation.id);
+    } catch (error) {
+      toast(error.message, 'error', 6000);
+    }
+  }
+
+  async function openThread(conversationId) {
+    stopThread();
+    let data;
+    try {
+      data = await api(`/api/conversations/${conversationId}/messages`);
+    } catch (error) {
+      toast(error.message, 'error', 6000);
+      return;
+    }
+    const c = data.conversation;
+    openModal(`
+      <div class="pr-8">
+        <button type="button" data-market-action="thread-back" class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Tất cả tin nhắn</button>
+        <button type="button" data-market-action="open-detail" data-product-id="${c.product.id}" class="mt-3 flex w-full items-center gap-3 text-left">
+          <img src="${esc(c.product.image_url || FALLBACK_IMG)}" data-fallback="${FALLBACK_IMG}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover">
+          <span class="min-w-0"><span class="block truncate text-base font-semibold text-ink">${esc(c.product.title)}</span><span class="text-sm text-slate-500">${vnd(c.product.price)}${c.product.status === 'AVAILABLE' ? '' : ' · Đã bán'}</span></span>
+        </button>
+        <p class="mt-2 text-xs text-slate-500">Đang nhắn với <strong class="text-slate-700">${esc(c.other.alias)}</strong> (${esc(c.other.role)}${c.other.university ? ` · ${esc(c.other.university)}` : ''})</p>
+      </div>
+      <p class="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 ring-1 ring-amber-100"><i class="fa-solid fa-shield-halved mr-1" aria-hidden="true"></i>Chỉ trao đổi về món hàng. Tin có số điện thoại, email, mạng xã hội, thông tin cá nhân hoặc rủ chuyển khoản, đặt cọc, trả tiền ngoài Studeal sẽ bị chặn.</p>
+      <div id="threadLog" class="mt-3 h-[min(48vh,420px)] space-y-2 overflow-y-auto rounded-2xl bg-slate-50 p-3" aria-live="polite">
+        <p data-thread-empty class="py-8 text-center text-xs text-slate-400">Chưa có tin nhắn. Hãy hỏi về tình trạng, giá hoặc cách giao hàng.</p>
+      </div>
+      <p id="threadError" class="mt-2 hidden rounded-xl bg-rose-50 px-3 py-2 text-xs leading-relaxed text-rose-700" role="alert"></p>
+      <form id="threadForm" class="mt-3 flex items-center gap-2">
+        <label for="threadInput" class="sr-only">Tin nhắn</label>
+        <input id="threadInput" name="threadInput" type="text" maxlength="1000" autocomplete="off" placeholder="Nhắn về món hàng…" class="h-11 min-w-0 flex-1 rounded-full border-slate-200 bg-white px-4 text-sm text-slate-800 focus:border-sky-400 focus:ring-sky-400">
+        <button type="submit" class="${BTN.primary} !w-auto px-5"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span class="hidden sm:inline">Gửi</span></button>
+      </form>
+    `, { label: `Tin nhắn với ${c.other.role.toLowerCase()}` });
+    state.thread = { id: c.id, lastId: 0, seq: state.modalSeq, timer: null };
+    appendThreadMessages(data.messages || []);
+    $('#threadForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      sendThreadMessage(event.currentTarget);
+    });
+    // Hỏi tin mới mỗi 4 giây khi cửa sổ trò chuyện còn mở.
+    state.thread.timer = window.setInterval(async () => {
+      const thread = state.thread;
+      if (!thread || thread.seq !== state.modalSeq || !$('#threadLog')) { stopThread(); return; }
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const fresh = await api(`/api/conversations/${thread.id}/messages?after=${thread.lastId}`);
+        if (state.thread === thread) appendThreadMessages(fresh.messages || []);
+      } catch { /* mạng chập chờn: thử lại lượt sau */ }
+    }, 4000);
+    refreshSession({ silent: true }); // cập nhật số tin chưa đọc
+  }
+
+  async function sendThreadMessage(form) {
+    const thread = state.thread;
+    const input = form.elements.threadInput;
+    const body = input.value.trim();
+    const errorBox = $('#threadError');
+    if (!thread || !body) return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    errorBox.classList.add('hidden');
+    try {
+      const data = await api(`/api/conversations/${thread.id}/messages`, { method: 'POST', body: { body } });
+      input.value = '';
+      if (state.thread === thread) appendThreadMessages([data.message]);
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.classList.remove('hidden');
+    } finally {
+      button.disabled = false;
+      input.focus();
+    }
   }
 
   function renderAccountModal() {
@@ -1495,26 +1762,34 @@
     const acceptedSent = state.offers.sent.filter((offer) => offer.status === 'ACCEPTED').length;
     const orderCount = state.orders.orders.length;
     let content = '';
-    if (state.offersTab === 'received') {
+    if (state.offersTab === 'mine') {
+      content = state.myProducts.length
+        ? `<div class="space-y-2.5">${state.myProducts.map(myListingCard).join('')}</div>`
+        : emptyAccountPanel('fa-store', 'Bạn chưa đăng tin nào', 'Bấm “Đăng bán” để đăng món đồ đầu tiên. Tin của bạn sẽ hiện ở đây để theo dõi hoặc xoá.');
+    } else if (state.offersTab === 'received') {
       content = state.offers.received.length
         ? `<div class="space-y-2.5">${state.offers.received.map((offer) => offerCard(offer, 'received')).join('')}</div>`
         : emptyAccountPanel('fa-handshake', 'Chưa có ai trả giá', 'Khi người mua gửi mức giá cho tin của bạn, offer sẽ xuất hiện tại đây để bạn Chấp nhận hoặc Từ chối.');
+    } else if (state.offersTab === 'messages') {
+      content = state.conversations.length
+        ? `<div class="space-y-2">${state.conversations.map(conversationCard).join('')}</div>`
+        : emptyAccountPanel('fa-message', 'Chưa có tin nhắn', 'Mở một tin rồi bấm “Nhắn người bán” để hỏi thêm về món hàng. Studeal chặn số điện thoại, email, mạng xã hội và rủ chuyển khoản ngoài sàn.');
     } else if (state.offersTab === 'sent') {
       content = state.offers.sent.length
         ? `<div class="space-y-2.5">${state.offers.sent.map((offer) => offerCard(offer, 'sent')).join('')}</div>`
-        : emptyAccountPanel('fa-tag', 'Bạn chưa gửi offer nào', 'Mở một sản phẩm và bấm “Trả giá (Deal giá)” để gửi mức giá bằng con số. Không cần chat, không lộ thông tin liên lạc.');
+        : emptyAccountPanel('fa-tag', 'Bạn chưa gửi offer nào', 'Mở một sản phẩm và bấm “Trả giá (Deal giá)” để gửi mức giá bằng con số. Không lộ thông tin liên lạc.');
     } else {
       const buying = state.orders.buying;
       const selling = state.orders.selling;
       content = orderCount
         ? `<div class="space-y-5">
             <div>
-              <h4 class="mb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Đơn mua (${buying.length})</h4>
-              <div class="space-y-2.5">${buying.length ? buying.map(orderCard).join('') : '<p class=" bg-slate-50 px-3 py-4 text-[11px] text-slate-400">Bạn chưa có đơn mua nào.</p>'}</div>
+              <h4 class="mb-2 text-xs font-extrabold uppercase tracking-[0.14em] text-slate-400">Đơn mua (${buying.length})</h4>
+              <div class="space-y-2.5">${buying.length ? buying.map(orderCard).join('') : '<p class=" bg-slate-50 px-3 py-4 text-xs text-slate-400">Bạn chưa có đơn mua nào.</p>'}</div>
             </div>
             <div>
-              <h4 class="mb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Đơn bán (${selling.length})</h4>
-              <div class="space-y-2.5">${selling.length ? selling.map(orderCard).join('') : '<p class=" bg-slate-50 px-3 py-4 text-[11px] text-slate-400">Bạn chưa có đơn bán nào.</p>'}</div>
+              <h4 class="mb-2 text-xs font-extrabold uppercase tracking-[0.14em] text-slate-400">Đơn bán (${selling.length})</h4>
+              <div class="space-y-2.5">${selling.length ? selling.map(orderCard).join('') : '<p class=" bg-slate-50 px-3 py-4 text-xs text-slate-400">Bạn chưa có đơn bán nào.</p>'}</div>
             </div>
           </div>`
         : emptyAccountPanel('fa-receipt', 'Chưa có đơn escrow', 'Sau khi thanh toán, đơn hàng sẽ xuất hiện tại đây. Bạn xác nhận đã nhận hàng để Studeal giải ngân 98% cho người bán.');
@@ -1525,33 +1800,35 @@
         <div class="flex items-start gap-3">
           <span class="flex h-12 w-12 shrink-0 items-center justify-center bg-sky-600 text-base font-extrabold text-white shadow-lg shadow-sky-500/20">${userInitial(user)}</span>
           <div class="min-w-0 flex-1">
-            <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-sky-600">${state.offersTab === 'orders' ? 'Escrow Holding · ví người bán' : 'Quản lý trả giá &amp; đơn hàng'}</p>
+            <p class="text-xs font-extrabold uppercase tracking-[0.14em] text-sky-600">${state.offersTab === 'orders' ? 'Escrow Holding · ví người bán' : 'Quản lý trả giá &amp; đơn hàng'}</p>
             <h2 class="mt-0.5 truncate text-xl font-extrabold tracking-tight text-ink">${esc(user.name)}</h2>
             <div class="mt-1 flex flex-wrap items-center gap-1.5">
-              <span class="truncate text-[10px] font-semibold text-slate-400">${esc(user.email)}</span>
-              <span class=" px-2 py-0.5 text-[9px] font-extrabold ${verified ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100' : 'bg-slate-100 text-slate-500'}">${verified ? `Đã xác thực ${esc(user.university_name || 'mail sinh viên')}` : 'Chưa xác thực mail sinh viên'}</span>
+              <span class="truncate text-xs font-semibold text-slate-400">${esc(user.email)}</span>
+              <span class=" px-2 py-0.5 text-xs font-extrabold ${verified ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100' : 'bg-slate-100 text-slate-500'}">${verified ? `Đã xác thực ${esc(user.university_name || 'mail sinh viên')}` : 'Chưa xác thực mail sinh viên'}</span>
             </div>
           </div>
         </div>
         <div class="mt-4 grid grid-cols-3 gap-2">
-          <div class=" bg-sky-50 px-3 py-2.5 ring-1 ring-sky-100"><p class="text-[9px] font-bold text-sky-600">Ví người bán</p><p class="mt-0.5 truncate text-xs font-extrabold text-sky-800">${vnd(user.wallet_balance)}</p></div>
-          <div class=" bg-amber-50 px-3 py-2.5 ring-1 ring-amber-100"><p class="text-[9px] font-bold text-amber-600">Offer chờ</p><p class="mt-0.5 text-xs font-extrabold text-amber-800">${pendingReceived}</p></div>
-          <div class=" bg-emerald-50 px-3 py-2.5 ring-1 ring-emerald-100"><p class="text-[9px] font-bold text-emerald-600">Deal đã nhận</p><p class="mt-0.5 text-xs font-extrabold text-emerald-800">${acceptedSent}</p></div>
+          <div class=" bg-sky-50 px-3 py-2.5 ring-1 ring-sky-100"><p class="text-xs font-bold text-sky-600">Ví người bán</p><p class="mt-0.5 truncate text-xs font-extrabold text-sky-800">${vnd(user.wallet_balance)}</p></div>
+          <div class=" bg-amber-50 px-3 py-2.5 ring-1 ring-amber-100"><p class="text-xs font-bold text-amber-600">Offer chờ</p><p class="mt-0.5 text-xs font-extrabold text-amber-800">${pendingReceived}</p></div>
+          <div class=" bg-emerald-50 px-3 py-2.5 ring-1 ring-emerald-100"><p class="text-xs font-bold text-emerald-600">Deal đã nhận</p><p class="mt-0.5 text-xs font-extrabold text-emerald-800">${acceptedSent}</p></div>
         </div>
       </div>
       <div class="no-scrollbar mt-4 flex gap-1.5 overflow-x-auto pb-1">
+        ${accountTabButton('mine', 'Tin của tôi', state.myProducts.filter((item) => item.status === 'AVAILABLE').length, 'fa-store')}
         ${accountTabButton('received', 'Nhận được', state.offers.received.length, 'fa-inbox')}
         ${accountTabButton('sent', 'Đã gửi', state.offers.sent.length, 'fa-paper-plane')}
+        ${accountTabButton('messages', 'Tin nhắn', state.unreadMessages, 'fa-message')}
         ${accountTabButton('orders', 'Đơn hàng & Ví Trung Gian', orderCount, 'fa-wallet')}
       </div>
       <div class="mt-3 grid gap-2 sm:grid-cols-2">
-        <button type="button" data-market-action="verify-student" class="inline-flex h-9 items-center justify-center gap-2 border border-emerald-200 bg-emerald-50 px-3 text-[10px] font-extrabold text-emerald-800 transition hover:bg-emerald-100"><i class="fa-solid fa-graduation-cap"></i>${verified ? 'Quản lý huy hiệu sinh viên' : 'Xác thực email .edu.vn'}</button>
-        <button type="button" data-market-action="open-sell" class="inline-flex h-9 items-center justify-center gap-2 bg-sky-600 px-3 text-[10px] font-extrabold text-white transition hover:bg-sky-700"><i class="fa-solid fa-plus"></i>Đăng bán sản phẩm</button>
+        <button type="button" data-market-action="verify-student" class="inline-flex h-9 items-center justify-center gap-2 border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"><i class="fa-solid fa-graduation-cap"></i>${verified ? 'Quản lý huy hiệu sinh viên' : 'Xác thực email .edu.vn'}</button>
+        <button type="button" data-market-action="open-sell" class="inline-flex h-9 items-center justify-center gap-2 bg-sky-600 px-3 text-xs font-extrabold text-white transition hover:bg-sky-700"><i class="fa-solid fa-plus"></i>Đăng bán sản phẩm</button>
       </div>
       <div class="mt-4">${content}</div>
       <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <p class="text-[10px] leading-relaxed text-slate-400"><i class="fa-solid fa-user-secret mr-1 text-sky-400"></i>Thông tin liên lạc được ẩn hoàn toàn.</p>
-        <button type="button" data-market-action="logout" class="inline-flex h-8 items-center gap-1.5 bg-slate-100 px-3 text-[10px] font-extrabold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700">
+        <p class="text-xs leading-relaxed text-slate-400"><i class="fa-solid fa-user-secret mr-1 text-sky-400"></i>Thông tin liên lạc được ẩn hoàn toàn.</p>
+        <button type="button" data-market-action="logout" class="inline-flex h-8 items-center gap-1.5 bg-slate-100 px-3 text-xs font-extrabold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700">
           <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Đăng xuất
         </button>
       </div>
@@ -1629,7 +1906,7 @@
     const image = product.image_url || FALLBACK_IMG;
     openModal(`
       <div class="pr-8">
-        <span class="inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-amber-700 ring-1 ring-amber-100">
+        <span class="inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-amber-700 ring-1 ring-amber-100">
           <i class="fa-solid fa-tag" aria-hidden="true"></i> Trả giá an toàn
         </span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">Đề xuất mức giá</h2>
@@ -1639,12 +1916,12 @@
         <img src="${esc(image)}" alt="" data-fallback="${esc(FALLBACK_IMG)}" class="h-16 w-16 object-cover">
         <div class="min-w-0 flex-1">
           <p class="line-clamp-2 text-xs font-extrabold leading-snug text-ink">${esc(product.title)}</p>
-          <p class="mt-1 text-[10px] font-semibold text-slate-500">Giá niêm yết <strong class="text-sky-700">${vnd(product.price)}</strong></p>
+          <p class="mt-1 text-xs font-semibold text-slate-500">Giá niêm yết <strong class="text-sky-700">${vnd(product.price)}</strong></p>
         </div>
       </div>
       <form data-market-form="offer" data-product-id="${product.id}" class="mt-5 space-y-3" novalidate>
-        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100"></p>
-        <label for="marketOfferPrice" class="block text-[11px] font-extrabold text-slate-700">Mức giá bạn đề xuất (VNĐ)</label>
+        <p data-form-error class="hidden bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-100"></p>
+        <label for="marketOfferPrice" class="block text-xs font-extrabold text-slate-700">Mức giá bạn đề xuất (VNĐ)</label>
         <div class="relative">
           <input id="marketOfferPrice" name="offer_price" type="number" inputmode="numeric" min="1" max="${Math.max(1, Number(product.price) - 1)}" step="1000" required
                  value="${esc(prior ? prior.offer_price : '')}" placeholder="Ví dụ: ${Math.max(1000, Math.floor(Number(product.price) * 0.85 / 1000) * 1000)}"
@@ -1652,9 +1929,9 @@
           <span class="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-extrabold text-slate-400">VNĐ</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          ${[5, 10, 15].map((pct) => `<button type="button" data-market-action="offer-suggest" data-percent="${pct}" data-price="${product.price}" class="inline-flex h-8 items-center bg-slate-100 px-3 text-[10px] font-extrabold text-slate-600 transition hover:bg-sky-50 hover:text-sky-700">-${pct}% · ${vnd(Math.floor(Number(product.price) * (100 - pct) / 100 / 1000) * 1000)}</button>`).join('')}
+          ${[5, 10, 15].map((pct) => `<button type="button" data-market-action="offer-suggest" data-percent="${pct}" data-price="${product.price}" class="inline-flex h-8 items-center bg-slate-100 px-3 text-xs font-extrabold text-slate-600 transition hover:bg-sky-50 hover:text-sky-700">-${pct}% · ${vnd(Math.floor(Number(product.price) * (100 - pct) / 100 / 1000) * 1000)}</button>`).join('')}
         </div>
-        <p class=" bg-sky-50 px-3 py-2.5 text-[10px] leading-relaxed text-sky-800 ring-1 ring-sky-100"><i class="fa-solid fa-lock mr-1" aria-hidden="true"></i>Offer chỉ gồm giá đề xuất. Không gửi tin nhắn hoặc thông tin liên lạc.</p>
+        <p class=" bg-sky-50 px-3 py-2.5 text-xs leading-relaxed text-sky-800 ring-1 ring-sky-100"><i class="fa-solid fa-lock mr-1" aria-hidden="true"></i>Offer chỉ gồm giá đề xuất. Không gửi tin nhắn hoặc thông tin liên lạc.</p>
         <button type="submit" class="${BTN.primary} h-11"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>${prior ? 'Cập nhật mức trả giá' : 'Gửi offer cho người bán'}</button>
       </form>
     `, { label: 'Trả giá sản phẩm' });
@@ -1744,8 +2021,8 @@
         <input type="radio" name="delivery_method" value="${code}" ${checked ? 'checked' : ''} class="mt-0.5 h-4 w-4 border-slate-300 text-sky-600 focus:ring-sky-500">
         <span class="flex h-9 w-9 shrink-0 items-center justify-center ${meta.tone}"><i class="fa-solid ${meta.icon} text-sm" aria-hidden="true"></i></span>
         <span class="min-w-0 flex-1">
-          <span class="block text-[11px] font-extrabold text-ink">${meta.label}</span>
-          <span class="mt-0.5 block text-[10px] leading-relaxed text-slate-500">${meta.desc}</span>
+          <span class="block text-xs font-extrabold text-ink">${meta.label}</span>
+          <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">${meta.desc}</span>
         </span>
       </label>`;
     }).join('');
@@ -1754,30 +2031,30 @@
   function cartDetailPanel(cart) {
     if (cart.method === 'MEETUP') {
       return `<div class=" bg-sky-50/80 p-3.5 ring-1 ring-sky-100">
-        <label for="marketMeetupDetail" class="mb-1.5 block text-[10px] font-extrabold text-sky-900">Điểm hẹn theo đề xuất người bán</label>
+        <label for="marketMeetupDetail" class="mb-1.5 block text-xs font-extrabold text-sky-900">Điểm hẹn theo đề xuất người bán</label>
         <input id="marketMeetupDetail" data-cart-field="meetupDetail" type="text" maxlength="240" value="${esc(cart.meetupDetail)}" placeholder="Ví dụ: ĐH KHTN CS1, cổng Nguyễn Văn Cừ"
                class="h-10 w-full border border-sky-200 bg-white px-3 text-xs font-semibold text-ink outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100">
-        <p class="mt-1.5 text-[9px] leading-relaxed text-sky-700"><i class="fa-solid fa-location-dot mr-1"></i>Ưu tiên địa điểm công cộng. Không nhập số điện thoại hoặc thông tin liên lạc.</p>
+        <p class="mt-1.5 text-xs leading-relaxed text-sky-700"><i class="fa-solid fa-location-dot mr-1"></i>Ưu tiên địa điểm công cộng. Không nhập số điện thoại hoặc thông tin liên lạc.</p>
       </div>`;
     }
     if (cart.method === 'SHIP_3RD') {
       return `<div class=" bg-indigo-50/80 p-3.5 ring-1 ring-indigo-100">
-        <label for="marketShipDetail" class="mb-1.5 block text-[10px] font-extrabold text-indigo-900">Địa chỉ / ghi chú giao hàng</label>
+        <label for="marketShipDetail" class="mb-1.5 block text-xs font-extrabold text-indigo-900">Địa chỉ / ghi chú giao hàng</label>
         <textarea id="marketShipDetail" data-cart-field="shipDetail" rows="2" maxlength="500" placeholder="Nhập địa chỉ nhận hàng và ghi chú cần thiết">${esc(cart.shipDetail)}</textarea>
-        <p class="mt-1.5 text-[9px] leading-relaxed text-indigo-700"><i class="fa-solid fa-truck-fast mr-1"></i>Bạn tự đặt Grab/AhaMove; phí tài xế không nằm trong khoản escrow này.</p>
+        <p class="mt-1.5 text-xs leading-relaxed text-indigo-700"><i class="fa-solid fa-truck-fast mr-1"></i>Bạn tự đặt Grab/AhaMove; phí tài xế không nằm trong khoản escrow này.</p>
       </div>`;
     }
     const directionOptions = ['CS1 → CS2', 'CS2 → CS1'].map((value) => `<option value="${value}" ${cart.direction === value ? 'selected' : ''}>${value}</option>`).join('');
     return `<div class=" bg-emerald-50/80 p-3.5 ring-1 ring-emerald-100">
-      <p class="text-[10px] font-extrabold text-emerald-900">Chọn chuyến tuyến KHTN miễn phí</p>
+      <p class="text-xs font-extrabold text-emerald-900">Chọn chuyến tuyến KHTN miễn phí</p>
       <div class="mt-2 grid grid-cols-2 gap-2">
-        ${['Thứ 4', 'Thứ 7'].map((day) => `<label class="flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 text-[11px] font-extrabold transition ${cart.weekday === day ? 'border-emerald-400 bg-white text-emerald-800 shadow-sm' : 'border-emerald-100 bg-emerald-50 text-emerald-700'}">
+        ${['Thứ 4', 'Thứ 7'].map((day) => `<label class="flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 text-xs font-extrabold transition ${cart.weekday === day ? 'border-emerald-400 bg-white text-emerald-800 shadow-sm' : 'border-emerald-100 bg-emerald-50 text-emerald-700'}">
           <input type="radio" name="routine_weekday" value="${day}" ${cart.weekday === day ? 'checked' : ''} class="h-3.5 w-3.5 border-emerald-300 text-emerald-600 focus:ring-emerald-500">${day}
         </label>`).join('')}
       </div>
-      <label for="marketRoutineDirection" class="mb-1.5 mt-3 block text-[10px] font-extrabold text-emerald-900">Chiều giao</label>
+      <label for="marketRoutineDirection" class="mb-1.5 mt-3 block text-xs font-extrabold text-emerald-900">Chiều giao</label>
       <select id="marketRoutineDirection" data-cart-field="direction" class="h-10 w-full border border-emerald-200 bg-white px-3 text-xs font-bold text-ink outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100">${directionOptions}</select>
-      <p class="mt-1.5 text-[9px] leading-relaxed text-emerald-700"><i class="fa-solid fa-leaf mr-1"></i>Điểm nhận/giao tại CS1 Nguyễn Văn Cừ và CS2 Linh Trung. Phí vận chuyển: 0đ.</p>
+      <p class="mt-1.5 text-xs leading-relaxed text-emerald-700"><i class="fa-solid fa-leaf mr-1"></i>Điểm nhận/giao tại CS1 Nguyễn Văn Cừ và CS2 Linh Trung. Phí vận chuyển: 0đ.</p>
     </div>`;
   }
 
@@ -1798,7 +2075,7 @@
       const active = state.cart && state.cart.voucherCode === code && state.cart.voucher;
       const desc = voucher ? voucher.description : '';
       return `<button type="button" data-market-action="quick-voucher" data-code="${code}" title="${esc(desc)}"
-        class="inline-flex h-8 items-center gap-1 border px-2.5 text-[9px] font-extrabold transition ${active ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-sky-100 bg-white text-sky-700 hover:border-sky-300 hover:bg-sky-50'}">
+        class="inline-flex h-8 items-center gap-1 border px-2.5 text-xs font-extrabold transition ${active ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-sky-100 bg-white text-sky-700 hover:border-sky-300 hover:bg-sky-50'}">
         <i class="fa-solid ${active ? 'fa-circle-check' : 'fa-ticket'}" aria-hidden="true"></i>${code}
       </button>`;
     }).join('');
@@ -1808,13 +2085,13 @@
     const product = cart.product;
     const summary = cartSummary(cart);
     const image = product.image_url || FALLBACK_IMG;
-    const dealCopy = cart.offer ? `<span class="mt-1 inline-flex items-center gap-1 text-[9px] font-extrabold text-amber-700"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Deal đã chấp nhận · offer #${cart.offer.id}</span>` : '';
-    const authNotice = state.user ? '' : `<button type="button" data-market-action="cart-login" class="mt-3 w-full border border-amber-200 bg-amber-50 p-3 text-left text-[10px] font-bold leading-relaxed text-amber-900 transition hover:bg-amber-100"><i class="fa-solid fa-lock mr-1"></i>Đăng nhập để tạo đơn escrow. Giỏ hàng sẽ được giữ trong phiên này.</button>`;
+    const dealCopy = cart.offer ? `<span class="mt-1 inline-flex items-center gap-1 text-xs font-extrabold text-amber-700"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Deal đã chấp nhận · offer #${cart.offer.id}</span>` : '';
+    const authNotice = state.user ? '' : `<button type="button" data-market-action="cart-login" class="mt-3 w-full border border-amber-200 bg-amber-50 p-3 text-left text-xs font-bold leading-relaxed text-amber-900 transition hover:bg-amber-100"><i class="fa-solid fa-lock mr-1"></i>Đăng nhập để tạo đơn escrow. Giỏ hàng sẽ được giữ trong phiên này.</button>`;
     const checkoutLabel = cart.checkoutBusy ? 'Đang tạo đơn…' : `Thanh toán escrow · ${vnd(summary.buyerPay)}`;
     return `
       <header class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
         <div>
-          <p class="text-[10px] font-extrabold uppercase tracking-[0.16em] text-sky-600">Thanh toán an toàn</p>
+          <p class="text-xs font-extrabold uppercase tracking-[0.16em] text-sky-600">Thanh toán an toàn</p>
           <h2 class="mt-0.5 text-lg font-extrabold tracking-tight text-ink">Giỏ hàng escrow</h2>
         </div>
         <button type="button" data-market-close-cart aria-label="Đóng giỏ hàng" class="flex h-9 w-9 items-center justify-center bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-800"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -1826,12 +2103,12 @@
             <div class="min-w-0 flex-1">
               <div class="flex items-start justify-between gap-2">
                 <h3 class="line-clamp-2 text-xs font-extrabold leading-snug text-ink">${esc(product.title)}</h3>
-                <button type="button" data-market-action="remove-cart" aria-label="Bỏ sản phẩm khỏi giỏ" class="flex h-7 w-7 shrink-0 items-center justify-center text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><i class="fa-solid fa-trash-can text-[10px]" aria-hidden="true"></i></button>
+                <button type="button" data-market-action="remove-cart" aria-label="Bỏ sản phẩm khỏi giỏ" class="flex h-7 w-7 shrink-0 items-center justify-center text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
               </div>
-              <p class="mt-1 text-[10px] font-semibold text-slate-400">${esc(product.condition_text)} · ${esc(product.seller ? product.seller.alias : '')}</p>
+              <p class="mt-1 text-xs font-semibold text-slate-400">${esc(product.condition_text)} · ${esc(product.seller ? product.seller.alias : '')}</p>
               <div class="mt-1.5 flex flex-wrap items-baseline gap-2">
                 <strong class="text-base font-extrabold ${cart.offer ? 'text-amber-600' : 'text-sky-700'}">${vnd(summary.price)}</strong>
-                ${cart.offer ? `<span class="text-[10px] font-bold text-slate-400 line-through">${vnd(product.price)}</span>` : ''}
+                ${cart.offer ? `<span class="text-xs font-bold text-slate-400 line-through">${vnd(product.price)}</span>` : ''}
               </div>
               ${dealCopy}
             </div>
@@ -1840,8 +2117,8 @@
 
         <section class="mt-5" aria-labelledby="deliveryHeading">
           <div class="mb-2 flex items-center justify-between gap-2">
-            <h3 id="deliveryHeading" class="text-[11px] font-extrabold text-ink">Chọn phương thức giao dịch</h3>
-            <span class="text-[9px] font-bold text-slate-400">Theo tin đăng</span>
+            <h3 id="deliveryHeading" class="text-xs font-extrabold text-ink">Chọn phương thức giao dịch</h3>
+            <span class="text-xs font-bold text-slate-400">Theo tin đăng</span>
           </div>
           <div class="space-y-2">${cartMethodOptions(cart)}</div>
           <div class="mt-2.5">${cartDetailPanel(cart)}</div>
@@ -1849,24 +2126,24 @@
 
         <section class="mt-5 border border-slate-200 bg-white p-3.5" aria-labelledby="voucherHeading">
           <div class="flex items-center justify-between gap-2">
-            <h3 id="voucherHeading" class="text-[11px] font-extrabold text-ink"><i class="fa-solid fa-ticket mr-1 text-amber-500" aria-hidden="true"></i>Mã giảm giá</h3>
-            ${cart.voucher ? `<button type="button" data-market-action="remove-voucher" class="text-[9px] font-extrabold text-rose-600 hover:text-rose-700">Gỡ mã</button>` : ''}
+            <h3 id="voucherHeading" class="text-xs font-extrabold text-ink"><i class="fa-solid fa-ticket mr-1 text-amber-500" aria-hidden="true"></i>Mã giảm giá</h3>
+            ${cart.voucher ? `<button type="button" data-market-action="remove-voucher" class="text-xs font-extrabold text-rose-600 hover:text-rose-700">Gỡ mã</button>` : ''}
           </div>
           <div class="mt-2 flex gap-2">
             <label for="marketVoucherCode" class="sr-only">Nhập mã giảm giá</label>
             <input id="marketVoucherCode" type="text" maxlength="40" autocomplete="off" value="${esc(cart.voucherCode)}" placeholder="Nhập mã voucher"
                    class="h-10 min-w-0 flex-1 border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold uppercase text-ink outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100">
-            <button type="button" data-market-action="apply-voucher" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 bg-slate-900 px-3 text-[10px] font-extrabold text-white transition hover:bg-slate-700 disabled:opacity-60" ${cart.applyingVoucher ? 'disabled' : ''}>
+            <button type="button" data-market-action="apply-voucher" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 bg-slate-900 px-3 text-xs font-extrabold text-white transition hover:bg-slate-700 disabled:opacity-60" ${cart.applyingVoucher ? 'disabled' : ''}>
               ${cart.applyingVoucher ? '<i class="fa-solid fa-circle-notch fa-spin"></i> Kiểm tra' : 'Áp dụng'}
             </button>
           </div>
           <div class="mt-2 flex flex-wrap gap-1.5">${cartVoucherButtons()}</div>
-          ${cart.voucher ? `<p class="mt-2 bg-emerald-50 px-2.5 py-2 text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>${esc(cart.voucher.code)} · tiết kiệm ${vnd(cart.voucher.discount_amount)}</p>` : ''}
+          ${cart.voucher ? `<p class="mt-2 bg-emerald-50 px-2.5 py-2 text-xs font-bold text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>${esc(cart.voucher.code)} · tiết kiệm ${vnd(cart.voucher.discount_amount)}</p>` : ''}
         </section>
 
         <section class="mt-5 border border-slate-200 bg-white p-3.5" aria-labelledby="summaryHeading">
-          <h3 id="summaryHeading" class="text-[11px] font-extrabold text-ink">Tổng kết thanh toán</h3>
-          <div class="mt-2.5 space-y-2 text-[10px]">
+          <h3 id="summaryHeading" class="text-xs font-extrabold text-ink">Tổng kết thanh toán</h3>
+          <div class="mt-2.5 space-y-2 text-xs">
             <div class="flex items-center justify-between gap-2 text-slate-500"><span>Giá sản phẩm${cart.offer ? ' (giá deal)' : ''}</span><strong class="text-slate-700">${vnd(summary.price)}</strong></div>
             <div class="flex items-center justify-between gap-2 text-slate-500"><span>Voucher${cart.voucher ? ` · ${esc(cart.voucher.code)}` : ''}</span><strong class="text-emerald-600">− ${vnd(summary.discount)}</strong></div>
             <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-slate-700"><span class="font-extrabold">Bạn thanh toán</span><strong class="text-base font-extrabold text-sky-700">${vnd(summary.buyerPay)}</strong></div>
@@ -1877,16 +2154,16 @@
 
         <div class="mt-4 flex items-start gap-3 border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-950">
           <span class="flex h-8 w-8 shrink-0 items-center justify-center bg-emerald-100 text-emerald-700"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
-          <p class="text-[10px] font-semibold leading-relaxed">Studeal tạm giữ 100% số tiền. Sau khi giao dịch hoàn tất, người bán nhận 98% và Studeal thu 2% phí dịch vụ</p>
+          <p class="text-xs font-semibold leading-relaxed">Studeal tạm giữ 100% số tiền. Sau khi giao dịch hoàn tất, người bán nhận 98% và Studeal thu 2% phí dịch vụ</p>
         </div>
-        <p class="mt-3 text-center text-[9px] leading-relaxed text-slate-400">Mỗi đơn escrow xử lý một sản phẩm. Voucher giảm phần người mua thanh toán; phí 2% tính theo giá sản phẩm/deal.</p>
+        <p class="mt-3 text-center text-xs leading-relaxed text-slate-400">Mỗi đơn escrow xử lý một sản phẩm. Voucher giảm phần người mua thanh toán; phí 2% tính theo giá sản phẩm/deal.</p>
         ${authNotice}
       </div>
       <footer class="shrink-0 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
         <button type="button" data-market-action="checkout" class="${BTN.primary} h-12 text-sm" ${cart.checkoutBusy ? 'disabled' : ''}>
           <i class="fa-solid fa-lock" aria-hidden="true"></i> ${checkoutLabel}
         </button>
-        <p class="mt-2 text-center text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-qrcode mr-1 text-sky-400"></i>Sau khi tạo đơn, trang sẽ hiển thị QR VietQR minh họa.</p>
+        <p class="mt-2 text-center text-xs font-semibold text-slate-400"><i class="fa-solid fa-qrcode mr-1 text-sky-400"></i>Sau khi tạo đơn, trang sẽ hiển thị QR VietQR minh họa.</p>
       </footer>`;
   }
 
@@ -1894,7 +2171,7 @@
     const content = $('#marketCartContent');
     if (!content) return;
     if (!state.cart) {
-      content.innerHTML = `<header class="flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4"><div><p class="text-[10px] font-extrabold uppercase tracking-[0.16em] text-sky-600">Studeal escrow</p><h2 class="mt-0.5 text-lg font-extrabold text-ink">Giỏ hàng</h2></div><button type="button" data-market-close-cart aria-label="Đóng" class="flex h-9 w-9 items-center justify-center bg-slate-100 text-slate-500"><i class="fa-solid fa-xmark"></i></button></header><div class="flex flex-1 flex-col items-center justify-center px-6 text-center"><span class="flex h-16 w-16 items-center justify-center bg-sky-50 text-2xl text-sky-500"><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i></span><h3 class="mt-4 text-base font-extrabold text-ink">Giỏ escrow đang trống</h3><p class="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">Chọn một sản phẩm rồi bấm “Mua ngay” hoặc “Mua ngay với giá Deal” để bắt đầu.</p><button type="button" data-market-action="close-cart" class="mt-5 inline-flex h-10 items-center gap-2 bg-sky-600 px-5 text-xs font-extrabold text-white"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Tiếp tục xem chợ</button></div>`;
+      content.innerHTML = `<header class="flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4"><div><p class="text-xs font-extrabold uppercase tracking-[0.16em] text-sky-600">Studeal escrow</p><h2 class="mt-0.5 text-lg font-extrabold text-ink">Giỏ hàng</h2></div><button type="button" data-market-close-cart aria-label="Đóng" class="flex h-9 w-9 items-center justify-center bg-slate-100 text-slate-500"><i class="fa-solid fa-xmark"></i></button></header><div class="flex flex-1 flex-col items-center justify-center px-6 text-center"><span class="flex h-16 w-16 items-center justify-center bg-sky-50 text-2xl text-sky-500"><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i></span><h3 class="mt-4 text-base font-extrabold text-ink">Giỏ escrow đang trống</h3><p class="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">Chọn một sản phẩm rồi bấm “Mua ngay” hoặc “Mua ngay với giá Deal” để bắt đầu.</p><button type="button" data-market-action="close-cart" class="mt-5 inline-flex h-10 items-center gap-2 bg-sky-600 px-5 text-xs font-extrabold text-white"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Tiếp tục xem chợ</button></div>`;
       return;
     }
     content.innerHTML = cartHtml(state.cart);
@@ -2012,7 +2289,7 @@
     const isHolding = order.escrow_status === 'HOLDING';
     openModal(`
       <div class="pr-8">
-        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-100">
+        <span class="inline-flex items-center gap-2 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-100">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đơn escrow đã tạo
         </span>
         <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">${isHolding ? 'Quét mã VietQR' : 'Chi tiết đơn hàng'}</h2>
@@ -2023,18 +2300,18 @@
           <div class="mx-auto flex aspect-square max-w-[240px] items-center justify-center overflow-hidden border border-sky-100 bg-white p-2 shadow-sm">
             <img src="${esc(image)}" alt="Mã VietQR minh họa cho đơn Studeal ${order.id}" class="h-full w-full object-contain" loading="eager" onerror="this.onerror=null;this.src='https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data=STUDEAL-DEMO-${encodeURIComponent(String(order.id))}-${encodeURIComponent(String(order.buyer_paid_amount))}'">
           </div>
-          <span class="mt-3 inline-flex items-center gap-1.5 bg-white px-2.5 py-1 text-[9px] font-extrabold text-sky-700 ring-1 ring-sky-100"><i class="fa-solid fa-building-columns" aria-hidden="true"></i>${esc(VIETQR_BANK.label)}</span>
+          <span class="mt-3 inline-flex items-center gap-1.5 bg-white px-2.5 py-1 text-xs font-extrabold text-sky-700 ring-1 ring-sky-100"><i class="fa-solid fa-building-columns" aria-hidden="true"></i>${esc(VIETQR_BANK.label)}</span>
         </div>
         <div class="flex flex-col">
           <div class=" border border-slate-200 bg-white p-4">
-            <p class="text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Thông tin chuyển khoản demo</p>
-            <div class="mt-3 space-y-2.5 text-[10px]">
+            <p class="text-xs font-extrabold uppercase tracking-[0.14em] text-slate-400">Thông tin chuyển khoản demo</p>
+            <div class="mt-3 space-y-2.5 text-xs">
               <div class="flex items-center justify-between gap-2"><span class="text-slate-500">Số tiền</span><strong class="text-lg font-extrabold text-sky-700">${vnd(order.buyer_paid_amount)}</strong></div>
               <div class="flex items-center justify-between gap-2"><span class="text-slate-500">Nội dung</span><strong class=" bg-slate-50 px-2 py-1 font-extrabold text-slate-700">STUDEAL DH${order.id}</strong></div>
               <div class="flex items-center justify-between gap-2"><span class="text-slate-500">Trạng thái escrow</span>${statusPill(order.escrow_status)}</div>
             </div>
           </div>
-          <div class="mt-3 border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
+          <div class="mt-3 border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
             <strong><i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>QR minh họa cho môi trường demo.</strong>
             Tài khoản nhận không phải tài khoản thanh toán thật. Backend đã ghi nhận đơn ở trạng thái HOLDING; không chuyển tiền thật.
           </div>
@@ -2044,11 +2321,11 @@
           </div>
         </div>
       </div>
-      <div class="mt-4 flex items-start gap-2 bg-emerald-50 px-3 py-2.5 text-[10px] leading-relaxed text-emerald-800 ring-1 ring-emerald-100">
+      <div class="mt-4 flex items-start gap-2 bg-emerald-50 px-3 py-2.5 text-xs leading-relaxed text-emerald-800 ring-1 ring-emerald-100">
         <i class="fa-solid fa-lock mt-0.5" aria-hidden="true"></i>
         <span>Studeal tạm giữ 100% số tiền. Người bán chỉ nhận 98% sau khi bạn xác nhận đã nhận hàng; phí dịch vụ 2%.</span>
       </div>
-      <p class="mt-3 line-clamp-2 text-[10px] font-semibold text-slate-500"><i class="fa-solid fa-box mr-1 text-sky-400" aria-hidden="true"></i>${esc(product.title || 'Sản phẩm Studeal')}</p>
+      <p class="mt-3 line-clamp-2 text-xs font-semibold text-slate-500"><i class="fa-solid fa-box mr-1 text-sky-400" aria-hidden="true"></i>${esc(product.title || 'Sản phẩm Studeal')}</p>
     `, { wide: true, label: `QR VietQR demo cho đơn hàng ${order.id}` });
   }
 
@@ -2059,11 +2336,12 @@
     if (name.length < 2) return showFormError(form, 'Họ tên cần có ít nhất 2 ký tự.');
     if (!email || !email.includes('@')) return showFormError(form, 'Nhập email hợp lệ.');
     if (password.length < 6) return showFormError(form, 'Mật khẩu cần có ít nhất 6 ký tự.');
+    if (!form.elements.accept_terms.checked) return showFormError(form, 'Bạn cần đồng ý Quy chế hoạt động và Chính sách bảo vệ dữ liệu cá nhân.');
     resetFormError(form);
     setButtonLoading(button, true, 'Đang tạo tài khoản…');
     try {
       const data = await api('/api/auth/register', {
-        method: 'POST', auth: false, body: { name, email, password },
+        method: 'POST', auth: false, body: { name, email, password, accept_terms: true },
       });
       state.authFlow = {
         purpose: data.purpose || 'REGISTER',
@@ -2132,7 +2410,7 @@
       });
       clearSession();
       state.marketSig = '';
-      await Promise.allSettled([loadProducts(), loadVouchers()]);
+      await Promise.allSettled([loadProducts(), loadVouchers(), loadSold()]);
       toast(`${data.message} ${data.counts.products} sản phẩm, ${data.counts.orders} đơn hàng.`, 'success', 6000);
     } catch (error) {
       toast(error.message, 'error', 6000);
@@ -2179,6 +2457,10 @@
   function handleAction(action, element) {
     const productId = Number(element.dataset.productId);
     switch (action) {
+      case 'show-more':
+        state.visible += PAGE_SIZE;
+        renderMarket(true);
+        break;
       case 'login':
         openAuth('login');
         break;
@@ -2187,6 +2469,19 @@
         break;
       case 'open-offers':
         openOffersModal('received');
+        break;
+      case 'open-messages':
+        if (state.user) openOffersModal('messages');
+        else openAuth('login', { type: 'messages' });
+        break;
+      case 'message-seller':
+        messageSeller(productId);
+        break;
+      case 'open-thread':
+        openThread(Number(element.dataset.conversationId));
+        break;
+      case 'thread-back':
+        openOffersModal('messages');
         break;
       case 'open-cart':
         openCart();
@@ -2245,6 +2540,9 @@
         break;
       case 'quick-login':
         quickLogin(element.dataset.email, element);
+        break;
+      case 'delete-product':
+        deleteProduct(productId, element);
         break;
       case 'offers-tab':
         state.offersTab = element.dataset.tab || 'received';
@@ -2467,6 +2765,17 @@
     else if (cart && !cart.classList.contains('hidden')) trapFocus(event, $('#marketCartPanel'));
   }
 
+  // Cho khung trợ lý (studeal-chat.js, chạy trên mọi trang) mở các hộp thoại của chợ khi đang ở trang chủ.
+  window.StudealMarket = {
+    openProduct(product) {
+      if (product && product.id && !productById(product.id)) state.products.push(product);
+      openProductDetail(product && product.id);
+    },
+    openSell: () => openSellModal(),
+    openLogin: () => openAuth('login'),
+    openOrders: () => (state.user ? openOffersModal('orders') : openAuth('login')),
+  };
+
   async function init() {
     if (!$('#marketGrid')) return;
     state.token = storageGet(TOKEN_KEY);
@@ -2487,11 +2796,17 @@
     document.addEventListener('change', onChange);
     document.addEventListener('keydown', onKeydown);
 
-    await Promise.allSettled([loadProducts(), loadVouchers()]);
+    await Promise.allSettled([loadProducts(), loadVouchers(), loadSold()]);
     openDetailFromHash();
     window.addEventListener('hashchange', openDetailFromHash);
     if (state.token) await refreshSession({ silent: true });
-    if (window.location.hash === '#dang-nhap' || window.location.hash === '#tai-khoan') {
+    if (window.location.hash === '#dang-ban') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      state.authReady = true;
+      updateAuthUI();
+      openSellModal();
+    }
+    else if (window.location.hash === '#dang-nhap' || window.location.hash === '#tai-khoan') {
       history.replaceState(null, '', window.location.pathname + window.location.search);
       if (state.user) openOffersModal('received');
       else openAuth('login');

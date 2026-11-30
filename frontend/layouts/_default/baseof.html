@@ -15,7 +15,7 @@
         saved = localStorage.getItem('studeal_theme') || '';
         if (localStorage.getItem('studeal_token')) root.classList.add('has-session');
       } catch (e) {}
-      var dark = saved ? saved === 'dark' : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = saved === 'dark'; // mặc định giao diện sáng; chỉ tối khi người dùng tự chọn
       root.classList.toggle('dark', dark);
     })();
   </script>
@@ -74,7 +74,7 @@
   </script>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="{{ "css/studeal.css" | relURL }}?v=3011">
+  <link rel="stylesheet" href="{{ "css/studeal.css" | relURL }}?v=3017">
 
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 </head>
@@ -99,7 +99,8 @@
     </a>
   </div>
 
-  <script src="{{ "js/studeal.js" | relURL }}?v=3011" defer></script>
+  <script src="{{ "js/studeal.js" | relURL }}?v=3017" defer></script>
+  <script src="{{ "js/studeal-chat.js" | relURL }}?v=3105" defer></script>
   {{ block "scripts" . }}{{ end }}
 </body>
 </html>

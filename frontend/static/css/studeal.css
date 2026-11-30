@@ -484,3 +484,8 @@ html:not(.js) .hero-tile-btn { display: none; }
   .link-arrow { display: inline-flex; align-items: center; min-height: 40px; }
   a[href*="google.com/maps"], a[href*="maps.app.goo.gl"] { min-height: 40px; }
 }
+
+/* 13. iOS Safari tự phóng to trang khi bấm vào ô nhập chữ < 16px (và giữ nguyên mức zoom, làm lệch modal). */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+}

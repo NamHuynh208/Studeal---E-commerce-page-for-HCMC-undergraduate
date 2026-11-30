@@ -27,13 +27,13 @@
         <i class="fa-solid fa-moon text-[15px] dark:hidden" aria-hidden="true"></i>
         <i class="fa-solid fa-sun hidden text-[15px] dark:inline" aria-hidden="true"></i>
       </button>
-      <!-- Trang chủ: studeal-market.js bắt data-market-action và mở hộp đăng nhập; trang khác: về trang chủ với #dang-nhap -->
-      <a href="{{ "/#dang-nhap" | relURL }}" data-market-action="login" data-header-login
+      <!-- Trang chợ: studeal-market.js bắt data-market-action và mở hộp đăng nhập; trang khác: sang /cho/#dang-nhap -->
+      <a href="{{ "/cho/#dang-nhap" | relURL }}" data-market-action="login" data-header-login
          class="inline-flex h-9 items-center rounded-full px-3 text-[13px] font-semibold text-ink transition hover:bg-slate-200/70">
         Đăng nhập
       </a>
       <!-- Ô tài khoản sau khi đăng nhập, do studeal.js vẽ từ localStorage studeal_user -->
-      <a href="{{ "/#tai-khoan" | relURL }}" data-market-action="open-account" data-header-account
+      <a href="{{ "/cho/#tai-khoan" | relURL }}" data-market-action="open-account" data-header-account
          class="hidden flex h-10 max-w-[14rem] items-center gap-2 rounded-full bg-white py-1 pl-1 pr-1 text-left shadow-sm ring-1 ring-slate-200/70 transition hover:shadow-md sm:pr-4 lg:pr-1 xl:pr-4">
         <span data-account-initial class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[13px] font-semibold text-white"></span>
         <span class="hidden min-w-0 sm:block lg:hidden xl:block">
@@ -41,10 +41,12 @@
           <span data-account-status class="block truncate text-xs leading-tight"></span>
         </span>
       </a>
-      <a href="{{ "/#san-pham" | relURL }}"
+      {{- if ne $current.RelPermalink ("/cho/" | relURL) }}
+      <a href="{{ "/cho/" | relURL }}"
          class="hidden h-9 items-center rounded-full bg-sky-600 px-4 text-[13px] font-semibold text-white transition hover:bg-sky-700 sm:inline-flex">
         Vào chợ
       </a>
+      {{- end }}
       <button type="button"
               @click="open = !open"
               class="flex h-10 w-10 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-200/70 lg:hidden"
@@ -72,7 +74,7 @@
           {{ .Name }}
         </a>
       {{ end }}
-      <a href="{{ "/#san-pham" | relURL }}" @click="open = false"
+      <a href="{{ "/cho/" | relURL }}" @click="open = false"
          class="mt-5 inline-flex h-12 items-center justify-center rounded-full bg-sky-600 text-[15px] font-semibold text-white">
         Vào chợ Studeal
       </a>

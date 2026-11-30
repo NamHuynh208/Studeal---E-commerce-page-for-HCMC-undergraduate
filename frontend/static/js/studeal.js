@@ -51,18 +51,6 @@
       try { localStorage.setItem('studeal_theme', dark ? 'dark' : 'light'); } catch (e) { /* chế độ riêng tư */ }
       sync();
     });
-
-    if (window.matchMedia) {
-      var query = window.matchMedia('(prefers-color-scheme: dark)');
-      var follow = function (event) {
-        var saved = '';
-        try { saved = localStorage.getItem('studeal_theme') || ''; } catch (e) { /* ignore */ }
-        if (saved) return; // người dùng đã tự chọn
-        root.classList.toggle('dark', event.matches);
-        sync();
-      };
-      if (query.addEventListener) query.addEventListener('change', follow);
-    }
   }
 
   // Ô tài khoản trên header: thay nút Đăng nhập khi đã đăng nhập (trang chủ cập nhật qua sự kiện studeal:auth)
@@ -82,7 +70,7 @@
       chip.querySelector('[data-account-name]').textContent = name;
       var status = chip.querySelector('[data-account-status]');
       status.textContent = user.verified ? 'Đã xác thực ' + (user.school || 'mail sinh viên') : 'Chưa xác thực';
-      status.className = 'block truncate text-[11px] leading-tight ' + (user.verified ? 'text-emerald-600' : 'text-slate-400');
+      status.className = 'block truncate text-xs leading-tight ' + (user.verified ? 'text-emerald-600' : 'text-slate-400');
       chip.setAttribute('aria-label', 'Mở tài khoản ' + name);
     }
     render();

@@ -44,6 +44,7 @@ Mật khẩu chung: **`123456`**
 |---|---|---|
 | `PORT` | `3001` | Cổng chạy API + frontend |
 | `DEMO_MODE` | `true` | `true`: bật API reset dữ liệu mẫu. Không còn ảnh hưởng tới OTP |
+| `SAMPLE_MARKET` | `true` | Nạp chợ mẫu (`backend/seed-market.js`: 38 người dùng giả lập, 66 tin, 29 tin đã bán kèm đơn và ví) một lần khi DB chưa có; `false` để tắt. Tài khoản mẫu có mật khẩu ngẫu nhiên, không đăng nhập được |
 | `DEMO_ACCOUNT_OTP` | `246810` | OTP cố định chỉ dành cho 3 tài khoản demo (không gửi mail). Mọi tài khoản khác nhận OTP thật qua email |
 | `JWT_SECRET` | (chuỗi mẫu) | **Đổi trước khi deploy** |
 | `EMAIL_USER` | `resend` | User SMTP (Resend: luôn là `resend`) |
@@ -51,6 +52,12 @@ Mật khẩu chung: **`123456`**
 | `OTP_EXPIRES_MINUTES` | `5` | Hạn OTP |
 | `PLATFORM_FEE_PERCENT` | `2` | Phí sàn (%) |
 | `VIP_FEE` | `15000` | Phí đẩy tin VIP (đ) |
+| `OPENAI_API_KEY` | (trống) | Key cho trợ lý AI `/api/chat`; trống thì trợ lý trả 503 |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API tương thích OpenAI (chat completions + tool calling) |
+| `OPENAI_MODEL` | `gpt-6.2-sol` | Model của trợ lý |
+| `OPENAI_MODERATION_MODEL` | `gpt-6-luna` | Kiểm duyệt tin nhắn mua-bán (lớp AI); trống thì chỉ dùng bộ lọc quy tắc |
+| `OPENAI_FALLBACK_MODEL` | `gpt-6-luna` | Dùng 30 phút khi model chính báo hết token/hạn mức; trống để tắt |
+| `AI_RATE_LIMIT` | `20` | Số câu hỏi tối đa mỗi IP trong 10 phút |
 | `DB_FILE` | `./data/studeal.sqlite` | File CSDL |
 | `UPLOAD_DIR` | `./uploads` | Thư mục ảnh upload |
 | `FRONTEND_DIR` | `../frontend/public` | Thư mục frontend tĩnh |
@@ -119,7 +126,7 @@ Authorization: Bearer <token>
 ### Xác thực
 | Method | Endpoint | Body chính |
 |---|---|---|
-| POST | `/api/auth/register` | `{ name, email, password }` |
+| POST | `/api/auth/register` | `{ name, email, password, accept_terms: true }`. Thiếu `accept_terms` → 400. Lưu `terms_version` (= `TERMS_VERSION` trong server.js) và `terms_accepted_at` |
 | POST | `/api/auth/login` | `{ email, password }` → gửi OTP |
 | POST | `/api/auth/verify-otp` | `{ email, otp }` → trả `token` |
 | POST | `/api/auth/resend-otp` | `{ email }` |
@@ -132,7 +139,8 @@ Authorization: Bearer <token>
 | GET | `/api/products` | Danh sách `AVAILABLE`; hỗ trợ `?q=&category=&school=&sort=` |
 | GET | `/api/products/:id` | Chi tiết |
 | GET | `/api/products/my` | Tin của tôi (cần đăng nhập) |
-| POST | `/api/products` | Đăng tin (cần đăng nhập + đã xác thực SV), `multipart/form-data` với field `image` hoặc `image_url` |
+| `DELETE` | `/api/products/:id` | Người bán xoá tin của mình (xoá mềm `status = DELETED`). Chỉ xoá tin `AVAILABLE`; tin đã bán trả 409, tin người khác 403. Lời trả giá PENDING/ACCEPTED của tin chuyển REJECTED |
+| POST | `/api/products` | Đăng tin (cần đăng nhập + đã xác thực SV), `multipart/form-data` với field `image` hoặc `image_url`. Lần đăng đầu cần `accept_seller_terms=1` (thiếu → 400 `SELLER_TERMS_REQUIRED`), sau đó lưu `seller_terms_accepted_at`. `/api/auth/me` trả `terms_accepted`, `seller_terms_accepted` |
 
 ### Trả giá
 | Method | Endpoint | Body chính |
@@ -154,6 +162,21 @@ Authorization: Bearer <token>
 | GET | `/api/orders/my` | Đơn mua + đơn bán |
 | GET | `/api/orders/:id` | Chi tiết đơn |
 | POST | `/api/orders/:id/confirm-received` | Xác nhận đã nhận → tất toán ví người bán |
+
+### Tin nhắn người mua - người bán (cần token)
+| Method | Endpoint | Body chính |
+|---|---|---|
+| POST | `/api/conversations` | `{ product_id }` → mở/lấy lại hội thoại với người bán của tin (không tự nhắn tin của mình; tin đã bán chỉ mở được nếu bạn là người mua) |
+| GET | `/api/conversations` | Danh sách hội thoại + `unread` |
+| GET | `/api/conversations/:id/messages?after=` | Tin nhắn (chỉ 2 bên), đánh dấu đã đọc |
+| POST | `/api/conversations/:id/messages` | `{ body }`. Tin có SĐT, email, mạng xã hội, thông tin cá nhân hoặc rủ chuyển khoản/cọc/tiền mặt ngoài sàn bị chặn: 422 `{ error, details: { blocked, reason } }`. Lớp quy tắc `findContactInfo` rồi lớp AI `aiModerateMessage` (lỗi AI thì cho qua). Tối đa 20 tin/phút |
+
+### Trợ lý AI
+| Method | Endpoint | Body chính |
+|---|---|---|
+| POST | `/api/chat` | `{ messages: [{ role, content }], image?: dataURL, context?: { path, title, product_id, view } }` → `{ reply, products, action, saved }`. Có token thì dùng và lưu lịch sử theo tài khoản (40 tin, không lưu ảnh); không token thì dùng `messages` do trình duyệt gửi. Bot tự gọi công cụ tìm tin đang bán, hiện thẻ gợi ý và trả `action` (`open_product`, `open_sell`, `open_login`, `open_orders`) để giao diện mở trang |
+| GET | `/api/chat/history` | Lịch sử trò chuyện của tài khoản (cần token) |
+| DELETE | `/api/chat/history` | Xóa lịch sử trò chuyện (cần token) |
 
 ### Lỗi
 Lỗi trả JSON dạng `{ "error": "..." }` với HTTP status phù hợp (400/401/403/404/409/500).
