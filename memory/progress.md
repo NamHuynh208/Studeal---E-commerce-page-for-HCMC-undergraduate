@@ -1,7 +1,7 @@
 > Cập nhật: 2026-11-30
 
 ## Đã xong
-- [x] Gộp Tuyến giao hàng vào trang Cách hoạt động (#routine), menu 4 mục; đã push GitHub, chưa deploy VM (2026-11-30)
+- [x] Gộp Tuyến giao hàng vào trang Cách hoạt động (#routine), menu 4 mục; đã push GitHub, đã deploy VM (2026-11-30)
 - [x] Tách chợ khỏi trang chủ: `/` chỉ là giới thiệu, chợ ở `/cho/`, menu có mục Chợ, link cũ `/#sp-…` tự chuyển (2026-11-30, đã deploy studeal-deploy-20261130-cho.tar.gz, chưa commit)
 - [x] Tin nhắn người mua - người bán có chặn thông tin liên lạc/giao dịch ngoài sàn (2026-11-30, đã deploy, chưa commit)
 - [x] Giao diện mặc định sáng (2026-11-30, đã deploy, chưa commit)
