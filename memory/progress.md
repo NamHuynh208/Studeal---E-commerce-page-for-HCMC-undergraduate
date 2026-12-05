@@ -1,6 +1,7 @@
 > Cập nhật: 2026-12-05
 
 ## Đã xong
+- [x] Thống nhất lịch tuyến KHTN Thứ 3/5/7 trong chợ (trước đó chợ cho chọn Thứ 4/7, lệch trang Cách hoạt động); market JS v=3018; đã deploy VM (2026-12-05)
 - [x] Xoá hẳn 3 tin rác trên DB VM (#9 Test1, #76, #77) cùng 2 ảnh upload; backup `data/studeal.sqlite.bak-20261205-junk`, `~/backup-uploads-20261205-junk.tar.gz` (2026-12-05)
 - [x] Gộp Tuyến giao hàng vào trang Cách hoạt động (#routine), menu 4 mục; đã push GitHub, đã deploy VM (2026-11-30)
 - [x] Tách chợ khỏi trang chủ: `/` chỉ là giới thiệu, chợ ở `/cho/`, menu có mục Chợ, link cũ `/#sp-…` tự chuyển (2026-11-30, đã deploy studeal-deploy-20261130-cho.tar.gz, chưa commit)

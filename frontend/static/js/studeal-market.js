@@ -45,7 +45,7 @@
       label: 'Tuyến KHTN miễn phí',
       short: 'Tuyến KHTN',
       icon: 'fa-route',
-      desc: 'CS1 ↔ CS2, miễn phí, chọn chuyến Thứ 4 hoặc Thứ 7.',
+      desc: 'CS1 ↔ CS2, miễn phí, chuyến Thứ 3, 5 và 7.',
       tone: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
     },
   };
@@ -1993,7 +1993,7 @@
       method,
       meetupDetail: product.meetup_location || '',
       shipDetail: '',
-      weekday: 'Thứ 4',
+      weekday: 'Thứ 3',
       direction: 'CS1 → CS2',
       voucherCode: '',
       voucher: null,
@@ -2047,8 +2047,8 @@
     const directionOptions = ['CS1 → CS2', 'CS2 → CS1'].map((value) => `<option value="${value}" ${cart.direction === value ? 'selected' : ''}>${value}</option>`).join('');
     return `<div class=" bg-emerald-50/80 p-3.5 ring-1 ring-emerald-100">
       <p class="text-xs font-extrabold text-emerald-900">Chọn chuyến tuyến KHTN miễn phí</p>
-      <div class="mt-2 grid grid-cols-2 gap-2">
-        ${['Thứ 4', 'Thứ 7'].map((day) => `<label class="flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 text-xs font-extrabold transition ${cart.weekday === day ? 'border-emerald-400 bg-white text-emerald-800 shadow-sm' : 'border-emerald-100 bg-emerald-50 text-emerald-700'}">
+      <div class="mt-2 grid grid-cols-3 gap-2">
+        ${['Thứ 3', 'Thứ 5', 'Thứ 7'].map((day) => `<label class="flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 text-xs font-extrabold transition ${cart.weekday === day ? 'border-emerald-400 bg-white text-emerald-800 shadow-sm' : 'border-emerald-100 bg-emerald-50 text-emerald-700'}">
           <input type="radio" name="routine_weekday" value="${day}" ${cart.weekday === day ? 'checked' : ''} class="h-3.5 w-3.5 border-emerald-300 text-emerald-600 focus:ring-emerald-500">${day}
         </label>`).join('')}
       </div>
